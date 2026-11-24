@@ -51,6 +51,7 @@ class ErpNavigationSeeder extends Seeder
                 ['Fondos de pensión', '/pension_funds', 'pension_funds', 'pension_funds.all'],
                 ['Tipos de archivo', '/file_types', 'file_types', 'file_types.all'],
                 ['Tipos de persona', '/person_types', 'person_types', 'identification.person_types.all'],
+                ['Tipos de solicitud', '/request_types', 'request_types', 'request_types.all'],
             ]],
             'Catálogos' => ['catalogs', [
                 ['Colores', '/colors', 'colors', 'colors.all'],
@@ -61,6 +62,7 @@ class ErpNavigationSeeder extends Seeder
             'Comercial' => ['commercial', [
                 ['Proveedores', '/suppliers', 'suppliers', 'suppliers.all'],
                 ['Tiendas', '/stores', 'stores', 'stores.all'],
+                ['Solicitudes', '/requisitions', 'requisitions', 'requisitions.all'],
             ]],
             'Producción' => ['production', [
                 ['Colecciones', '/collections', 'collections', 'collections.all'],

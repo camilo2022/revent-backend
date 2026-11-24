@@ -314,6 +314,12 @@ class AuditController extends Controller
     public function record(AuditRecordRequest $request, $id)
     {
         try {
+            // Solicitudes: la auditoría respeta «solo las propias» salvo el permiso de ver todas
+            if ($request->route('model') === \App\Models\Requisition::class
+                && !\App\Models\Requisition::visibleTo($request->user())->withTrashed()->whereKey((int) $id)->exists()) {
+                throw (new \Illuminate\Database\Eloquent\ModelNotFoundException())->setModel(\App\Models\Requisition::class, [(int) $id]);
+            }
+
             $targets = $this->auditTargets($request->route('model'), (int) $id);
 
             $audits = Audit::with(['user' => ['employee' => ['person', 'position' => ['area']]]])

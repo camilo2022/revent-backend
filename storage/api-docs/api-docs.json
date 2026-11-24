@@ -18637,6 +18637,1330 @@
                 ]
             }
         },
+        "/request_types/all": {
+            "get": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Listar tipos de solicitud",
+                "description": "Permiso: request_types.all, o requisitions.store / requisitions.update (para elegir el tipo al crear una solicitud).",
+                "operationId": "370dc604be71b2749edc760ce7b4e132",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "piezas"
+                        }
+                    },
+                    {
+                        "name": "column",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "name",
+                                "description",
+                                "created_at",
+                                "updated_at",
+                                "deleted_at"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "dir",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        }
+                    },
+                    {
+                        "name": "with_trashed",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": false
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista cargada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "request_types": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/RequestType"
+                                                    }
+                                                },
+                                                "meta": {
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Operación completada con éxito."
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error del servidor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ServerErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/metadata": {
+            "get": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Tipos de campo, reglas por tipo, modelos relacionables y estados",
+                "description": "Lo que necesita el formulario para armar un tipo de solicitud y mostrar los estados. Permiso: request_types.all o requisitions.all.",
+                "operationId": "62a5974242a7461f596ab5be9370af5b",
+                "responses": {
+                    "200": {
+                        "description": "Metadatos",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "field_types": {
+                                                    "type": "object",
+                                                    "example": {
+                                                        "text": "Texto corto",
+                                                        "select": "Select estático (opciones definidas)",
+                                                        "selectdinamic": "Select dinámico (de un modelo)"
+                                                    }
+                                                },
+                                                "rules_by_type": {
+                                                    "type": "object",
+                                                    "example": {
+                                                        "text": [
+                                                            "min",
+                                                            "max",
+                                                            "regex"
+                                                        ],
+                                                        "date": [
+                                                            "after",
+                                                            "before"
+                                                        ]
+                                                    }
+                                                },
+                                                "with_cardinality": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "type": "string",
+                                                        "example": "select"
+                                                    }
+                                                },
+                                                "models": {
+                                                    "type": "object",
+                                                    "example": {
+                                                        "stores": "Tiendas",
+                                                        "suppliers": "Proveedores"
+                                                    }
+                                                },
+                                                "statuses": {
+                                                    "type": "object",
+                                                    "example": {
+                                                        "pending": "Pendiente",
+                                                        "in_review": "En revisión"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/find/{id}": {
+            "get": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Obtener un tipo de solicitud con su estructura",
+                "description": "Permiso: request_types.find, o requisitions.store / requisitions.update.",
+                "operationId": "13028606013b35d140d6a016d685fb47",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 120
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tipo cargado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "request_type": {
+                                                    "$ref": "#/components/schemas/RequestType"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Identificador no registrado"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/store": {
+            "post": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Crear un tipo de solicitud",
+                "description": "Permiso: request_types.store. El formulario va en settings.form (field, label, type, rules, options, model, cardinality, section, help).",
+                "operationId": "cb1ba791e53950ccc1c858ed6c8bcb3e",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name",
+                                    "description",
+                                    "settings"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "description": "En mayúsculas, único",
+                                        "type": "string",
+                                        "example": "COMPRA DE INSUMOS"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Solicitud de compra de insumos para tiendas"
+                                    },
+                                    "settings": {
+                                        "properties": {
+                                            "form": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/RequestTypeField"
+                                                }
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Tipo creado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "request_type": {
+                                                    "$ref": "#/components/schemas/RequestType"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Error de validación (p. ej. clave repetida, opciones faltantes, catálogo inválido)"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/update/{id}": {
+            "put": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Editar un tipo de solicitud",
+                "description": "Permiso: request_types.update. Las solicitudes ya creadas conservan la copia de los campos con que se llenaron.",
+                "operationId": "7103dbb3f2a962f679b8dd2923adf858",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 120
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "name",
+                                    "description",
+                                    "settings"
+                                ],
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "example": "PIEZAS GRÁFICAS PARA TIENDAS"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "example": "Solicitud de piezas gráficas para tiendas"
+                                    },
+                                    "settings": {
+                                        "properties": {
+                                            "form": {
+                                                "type": "array",
+                                                "items": {
+                                                    "$ref": "#/components/schemas/RequestTypeField"
+                                                }
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Tipo editado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "request_type": {
+                                                    "$ref": "#/components/schemas/RequestType"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Error de validación"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Inactivar un tipo de solicitud",
+                "description": "Permiso: request_types.delete. Ya no se pueden crear solicitudes de ese tipo; las existentes se conservan.",
+                "operationId": "8cde9dc79abdf418054bfc2f3257da57",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 120
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tipo inactivado"
+                    },
+                    "422": {
+                        "description": "Identificador no registrado"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/request_types/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Requisitions - Request types"
+                ],
+                "summary": "Activar un tipo de solicitud",
+                "description": "Permiso: request_types.restore.",
+                "operationId": "af829ff9578a7eb4228d386039ae1ae9",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 120
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Tipo activado"
+                    },
+                    "422": {
+                        "description": "Identificador no registrado"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/all": {
+            "get": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Listar solicitudes",
+                "description": "Permiso: requisitions.all (solo las propias). Con requisitions.view_all, las de todos (mine=1 vuelve a mostrar solo las propias).",
+                "operationId": "1760d30535c45e114fcbda37dcaea6c8",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "alegra"
+                        }
+                    },
+                    {
+                        "name": "column",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "id",
+                                "date",
+                                "status",
+                                "request_type_id",
+                                "user_id",
+                                "created_at",
+                                "updated_at",
+                                "deleted_at"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "dir",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "asc",
+                                "desc"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 10
+                        }
+                    },
+                    {
+                        "name": "with_trashed",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean",
+                            "example": false
+                        }
+                    },
+                    {
+                        "name": "request_type_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "in_review",
+                                "approved",
+                                "in_process",
+                                "completed",
+                                "rejected"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "user_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "date_start",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "date_end",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date"
+                        }
+                    },
+                    {
+                        "name": "mine",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Lista cargada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requisitions": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "$ref": "#/components/schemas/Requisition"
+                                                    }
+                                                },
+                                                "meta": {
+                                                    "type": "object"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Error del servidor",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ServerErrorResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/find/{id}": {
+            "get": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Obtener una solicitud",
+                "description": "Permiso: requisitions.find. Sin requisitions.view_all solo se encuentran las propias.",
+                "operationId": "775d80d762562f4f52675df34b082496",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Solicitud cargada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requisition": {
+                                                    "$ref": "#/components/schemas/Requisition"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No existe o no es tuya"
+                    },
+                    "422": {
+                        "description": "Identificador no registrado"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/options/{model}": {
+            "get": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Opciones de un modelo para un campo selectdinamic",
+                "description": "Permiso: requisitions.store o requisitions.update. En tiendas solo llegan las asignadas al usuario (todas si tiene acceso a todas). Paginadas (per_page máx. 50) y filtradas por search.",
+                "operationId": "5d1a698805dbae36b1515fa3085cb39e",
+                "parameters": [
+                    {
+                        "name": "model",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "stores",
+                                "suppliers",
+                                "areas",
+                                "categories",
+                                "trademarks",
+                                "collections",
+                                "colors",
+                                "sizes",
+                                "products"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "example": "ale"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 20
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Opciones",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "options": {
+                                                    "type": "array",
+                                                    "items": {
+                                                        "properties": {
+                                                            "id": {
+                                                                "type": "integer",
+                                                                "example": 5
+                                                            },
+                                                            "name": {
+                                                                "type": "string",
+                                                                "example": "ALEGRA"
+                                                            }
+                                                        },
+                                                        "type": "object"
+                                                    }
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Modelo no válido"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/store": {
+            "post": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Crear una solicitud",
+                "description": "Permiso: requisitions.store. La fecha, el usuario (el logueado) y el estado (Pendiente) los pone el sistema. data lleva las respuestas a los campos del tipo, validadas con su estructura. Si el tipo tiene campos de archivo se envía como multipart/form-data con data[clave][]=archivo.",
+                "operationId": "0d2f4665e77357b57717377a8eff7c07",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "request_type_id"
+                                ],
+                                "properties": {
+                                    "request_type_id": {
+                                        "type": "integer",
+                                        "example": 120
+                                    },
+                                    "observation": {
+                                        "type": "string",
+                                        "example": "Urgente para la apertura"
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "example": {
+                                            "store_id": 3,
+                                            "usage": "IMPRESO",
+                                            "piece_types": [
+                                                "AFICHE"
+                                            ],
+                                            "valid_from": "2026-12-01"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "Solicitud creada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requisition": {
+                                                    "$ref": "#/components/schemas/Requisition"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Error de validación (campos del tipo, tienda no asignada, tipo inactivo)"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/update/{id}": {
+            "put": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Editar una solicitud",
+                "description": "Permiso: requisitions.update. Solo quien la creó y mientras esté Pendiente. El tipo no cambia. Con archivos: multipart (POST con _method=PUT); los nuevos se agregan y remove_files[clave][]=ruta quita los ya subidos.",
+                "operationId": "64192e63685d0533eb71604dd701cea6",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "properties": {
+                                    "observation": {
+                                        "type": "string",
+                                        "example": "Cambié las medidas"
+                                    },
+                                    "data": {
+                                        "type": "object",
+                                        "example": {
+                                            "store_id": 3,
+                                            "usage": "AMBOS"
+                                        }
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Solicitud editada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requisition": {
+                                                    "$ref": "#/components/schemas/Requisition"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Error de validación (no es tuya o ya está en gestión)"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/status/{id}": {
+            "put": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Cambiar el estado de una solicitud (gestión)",
+                "description": "Permiso: requisitions.manage (y ver la solicitud: requisitions.view_all). Nadie gestiona una solicitud que creó. 409 si cambió de estado mientras tanto. Pendiente → En revisión / Rechazada; En revisión → Aprobada / Rechazada / Pendiente; Aprobada → En proceso / Rechazada; En proceso → Completada; Rechazada → Pendiente. Rechazar exige el motivo.",
+                "operationId": "316c511bc35f4aca2487ca859ecac809",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "status"
+                                ],
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "pending",
+                                            "in_review",
+                                            "approved",
+                                            "in_process",
+                                            "completed",
+                                            "rejected"
+                                        ],
+                                        "example": "in_review"
+                                    },
+                                    "status_observation": {
+                                        "type": "string",
+                                        "example": "Se revisa con diseño"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Estado cambiado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "properties": {
+                                                "requisition": {
+                                                    "$ref": "#/components/schemas/Requisition"
+                                                }
+                                            },
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No existe o no la puedes ver"
+                    },
+                    "422": {
+                        "description": "Cambio de estado no permitido o falta el motivo"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/delete/{id}": {
+            "delete": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Anular (inactivar) una solicitud",
+                "description": "Permiso: requisitions.delete. Solo quien la creó y mientras esté Pendiente.",
+                "operationId": "b6f80f7c9a549934a559abd424840669",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Solicitud anulada"
+                    },
+                    "422": {
+                        "description": "No es tuya o ya está en gestión"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/requisitions/restore/{id}": {
+            "patch": {
+                "tags": [
+                    "Requisitions - Requisitions"
+                ],
+                "summary": "Reactivar una solicitud anulada",
+                "description": "Permiso: requisitions.restore. Solo quien la creó.",
+                "operationId": "656434f7f8652496f5fdbfb0d6d19977",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "example": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Solicitud reactivada"
+                    },
+                    "422": {
+                        "description": "No es tuya"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
         "/risk_manager/all": {
             "get": {
                 "tags": [
@@ -35311,6 +36635,277 @@
                     }
                 ]
             }
+        },
+        "/integration/effi_sync/compare": {
+            "get": {
+                "tags": [
+                    "Integración - Sincronización con Effi"
+                ],
+                "summary": "Cuadre Siigo / Effi",
+                "description": "Permiso requerido: integration.effi_sync.compare. Inventario de la bodega WEB de Siigo y de la bodega de Effi código por código, con sus diferencias. Solo consulta.",
+                "operationId": "d96d7ec9a70f12e2119822522245d606",
+                "responses": {
+                    "200": {
+                        "description": "Operación completada con éxito",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso para esta acción"
+                    },
+                    "422": {
+                        "description": "Error de validación o regla de negocio (p. ej. falta el permiso de stock en Effi)"
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/integration/effi_sync/plan": {
+            "get": {
+                "tags": [
+                    "Integración - Sincronización con Effi"
+                ],
+                "summary": "Plan de sincronización",
+                "description": "Permiso requerido: integration.effi_sync.plan. Qué se cambiaría en Effi (referencias, artículos nuevos, ajustes) y las decisiones pendientes. Solo consulta.",
+                "operationId": "4cf73e1936be56ff8825233e07269faf",
+                "responses": {
+                    "200": {
+                        "description": "Operación completada con éxito",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso para esta acción"
+                    },
+                    "422": {
+                        "description": "Error de validación o regla de negocio (p. ej. falta el permiso de stock en Effi)"
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/integration/effi_sync/sync": {
+            "post": {
+                "tags": [
+                    "Integración - Sincronización con Effi"
+                ],
+                "summary": "Sincronizar con Effi",
+                "description": "Permiso requerido: integration.effi_sync.sync. Límite de escrituras: 10 por minuto. Escribe en Effi (referencias, artículos y ajustes de inventario) en segundo plano; solo funciona con EFFI_SYNC_ENABLED=true. 409 si ya hay una sincronización en curso.",
+                "operationId": "476dca7273e8514b7bade0e1e88db290",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "required": [
+                                    "confirmacion"
+                                ],
+                                "properties": {
+                                    "confirmacion": {
+                                        "type": "string",
+                                        "example": "SINCRONIZAR"
+                                    },
+                                    "solo": {
+                                        "description": "Opcional: sincroniza solo ese código (prueba)",
+                                        "type": "string"
+                                    },
+                                    "decisiones": {
+                                        "properties": {
+                                            "modelos": {
+                                                "description": "modelo => {accion: existente|crear|ninguna, categoria?: id}",
+                                                "type": "object"
+                                            },
+                                            "duplicados": {
+                                                "description": "código => {inhabilitar: id del artículo de Effi} o {ninguno: true}",
+                                                "type": "object"
+                                            }
+                                        },
+                                        "type": "object"
+                                    }
+                                },
+                                "type": "object"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Sincronización lanzada",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Ya hay una sincronización en curso"
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso para esta acción"
+                    },
+                    "422": {
+                        "description": "Error de validación o regla de negocio (p. ej. falta el permiso de stock en Effi)"
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
+        },
+        "/integration/effi_sync/status": {
+            "get": {
+                "tags": [
+                    "Integración - Sincronización con Effi"
+                ],
+                "summary": "Avance de la sincronización",
+                "description": "Permiso requerido: integration.effi_sync.status. Estado de la última sincronización con Effi (web, API o automática).",
+                "operationId": "ed2400dbc28da27d118f7a0d116935fd",
+                "responses": {
+                    "200": {
+                        "description": "Operación completada con éxito",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "properties": {
+                                        "data": {
+                                            "type": "object"
+                                        },
+                                        "message": {
+                                            "type": "string"
+                                        },
+                                        "error": {
+                                            "type": "boolean",
+                                            "example": false
+                                        }
+                                    },
+                                    "type": "object"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "No autenticado",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UnauthorizedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Sin permiso para esta acción"
+                    },
+                    "422": {
+                        "description": "Error de validación o regla de negocio (p. ej. falta el permiso de stock en Effi)"
+                    },
+                    "429": {
+                        "description": "Demasiadas peticiones"
+                    }
+                },
+                "security": [
+                    {
+                        "sanctum": []
+                    }
+                ]
+            }
         }
     },
     "components": {
@@ -37507,6 +39102,266 @@
                 },
                 "type": "object"
             },
+            "RequestTypeField": {
+                "required": [
+                    "field",
+                    "label",
+                    "type"
+                ],
+                "properties": {
+                    "field": {
+                        "description": "Nombre del campo en inglés (snake_case): clave con que se guarda la respuesta",
+                        "type": "string",
+                        "example": "store_id"
+                    },
+                    "label": {
+                        "description": "Nombre visible, en mayúsculas",
+                        "type": "string",
+                        "example": "CIUDAD Y TIENDA O CENTRO COMERCIAL"
+                    },
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "text",
+                            "textarea",
+                            "number",
+                            "date",
+                            "datetime",
+                            "boolean",
+                            "select",
+                            "selectdinamic",
+                            "file"
+                        ],
+                        "example": "selectdinamic"
+                    },
+                    "rules": {
+                        "description": "Reglas de Laravel: required, min:, max:, regex: (texto y número), after:, before: (fechas)",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "example": "required"
+                        }
+                    },
+                    "options": {
+                        "description": "Solo en select: opciones escritas a mano",
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "example": "DIGITAL"
+                        }
+                    },
+                    "model": {
+                        "description": "Solo en selectdinamic: modelo relacionado (App\\Traits\\ModelTypes)",
+                        "type": "string",
+                        "enum": [
+                            "stores",
+                            "suppliers",
+                            "areas",
+                            "categories",
+                            "trademarks",
+                            "collections",
+                            "colors",
+                            "sizes",
+                            "products"
+                        ],
+                        "example": "stores"
+                    },
+                    "cardinality": {
+                        "description": "Solo en select y selectdinamic",
+                        "type": "string",
+                        "enum": [
+                            "single",
+                            "multiple"
+                        ],
+                        "example": "single"
+                    },
+                    "section": {
+                        "type": "string",
+                        "example": "DATOS DE LA SOLICITUD"
+                    },
+                    "help": {
+                        "type": "string",
+                        "example": "Solo aparecen las tiendas que tienes asignadas."
+                    }
+                },
+                "type": "object"
+            },
+            "RequestType": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 120
+                    },
+                    "item_id": {
+                        "type": "integer",
+                        "example": 18
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "PIEZAS GRÁFICAS PARA TIENDAS"
+                    },
+                    "description": {
+                        "type": "string",
+                        "example": "Solicitud de piezas gráficas para tiendas"
+                    },
+                    "settings": {
+                        "properties": {
+                            "form": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/RequestTypeField"
+                                }
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "fields_count": {
+                        "type": "integer",
+                        "example": 16
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "example": "2026-11-23 10:00:00"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "example": "2026-11-23 10:00:00"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "Requisition": {
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "request_type_id": {
+                        "type": "integer",
+                        "example": 120
+                    },
+                    "user_id": {
+                        "type": "integer",
+                        "example": 42
+                    },
+                    "date": {
+                        "type": "string",
+                        "format": "date",
+                        "example": "2026-11-23"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "in_review",
+                            "approved",
+                            "in_process",
+                            "completed",
+                            "rejected"
+                        ],
+                        "example": "pending"
+                    },
+                    "status_label": {
+                        "type": "string",
+                        "example": "Pendiente"
+                    },
+                    "next_statuses": {
+                        "type": "array",
+                        "items": {
+                            "properties": {
+                                "status": {
+                                    "type": "string",
+                                    "example": "in_review"
+                                },
+                                "label": {
+                                    "type": "string",
+                                    "example": "En revisión"
+                                }
+                            },
+                            "type": "object"
+                        }
+                    },
+                    "observation": {
+                        "type": "string",
+                        "example": "Urgente para la apertura",
+                        "nullable": true
+                    },
+                    "status_observation": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    },
+                    "data": {
+                        "type": "object",
+                        "example": {
+                            "store_id": {
+                                "id": 3,
+                                "name": "ALEGRA"
+                            },
+                            "usage": "IMPRESO",
+                            "piece_types": [
+                                "AFICHE",
+                                "PENDÓN"
+                            ]
+                        }
+                    },
+                    "fields": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RequestTypeField"
+                        }
+                    },
+                    "request_type": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 120
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "PIEZAS GRÁFICAS PARA TIENDAS"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "user": {
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 42
+                            },
+                            "username": {
+                                "type": "string",
+                                "example": "lider.tiendas"
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Líder Tiendas"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    "created_at": {
+                        "type": "string",
+                        "example": "2026-11-23 10:00:00"
+                    },
+                    "updated_at": {
+                        "type": "string",
+                        "example": "2026-11-23 10:00:00"
+                    },
+                    "deleted_at": {
+                        "type": "string",
+                        "example": null,
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
             "RiskManager": {
                 "properties": {
                     "id": {
@@ -38533,6 +40388,14 @@
             "description": "Endpoints para gestionar regións"
         },
         {
+            "name": "Requisitions - Request types",
+            "description": "Tipos de solicitud: subítems del ítem «Tipos de solicitud» con su formulario en settings.form (misma forma que Kanri)"
+        },
+        {
+            "name": "Requisitions - Requisitions",
+            "description": "Solicitudes de cualquier tipo. Sin requisitions.view_all cada quien ve y gestiona solo las suyas; con él se ven las de todos."
+        },
+        {
             "name": "Risk Managers",
             "description": "Endpoints para gestionar administradoras de riesgos"
         },
@@ -38635,6 +40498,10 @@
         {
             "name": "Integración - Órdenes de compra masivas",
             "description": "Integración - Órdenes de compra masivas"
+        },
+        {
+            "name": "Integración - Sincronización con Effi",
+            "description": "Integración - Sincronización con Effi"
         }
     ]
 }

@@ -14,6 +14,8 @@ use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\CityController;
 use App\Http\Controllers\Api\CollectionController;
 use App\Http\Controllers\Api\ColorController;
+use App\Http\Controllers\Api\RequestTypeController;
+use App\Http\Controllers\Api\RequisitionController;
 use App\Http\Controllers\Api\CompensationFundController;
 use App\Http\Controllers\Api\ContinentController;
 use App\Http\Controllers\Api\CountryController;
@@ -321,6 +323,28 @@ Route::prefix('/colors')->controller(ColorController::class)->group(function () 
     Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:colors.restore']);
 });
 
+// Tipos de solicitud (subítems con la estructura de su formulario). Quien crea solicitudes puede listarlos y verlos para elegir el tipo.
+Route::prefix('/request_types')->controller(RequestTypeController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:request_types.all|requisitions.store|requisitions.update']);
+    Route::get('/metadata', 'metadata')->middleware(['auth:sanctum', 'can:request_types.all|requisitions.all']);
+    Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:request_types.find|requisitions.store|requisitions.update']);
+    Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:request_types.store']);
+    Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:request_types.update']);
+    Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum', 'can:request_types.delete']);
+    Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:request_types.restore']);
+});
+
+// Solicitudes: sin requisitions.view_all cada quien ve y opera solo las suyas; el cambio de estado es de quien gestiona.
+Route::prefix('/requisitions')->controller(RequisitionController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:requisitions.all']);
+    Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:requisitions.find']);
+    Route::get('/options/{model}', 'options')->middleware(['auth:sanctum', 'can:requisitions.store|requisitions.update']);
+    Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:requisitions.store']);
+    Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:requisitions.update']);
+    Route::put('/status/{id}', 'status')->middleware(['auth:sanctum', 'can:requisitions.manage']);
+    Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum', 'can:requisitions.delete']);
+    Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:requisitions.restore']);
+});
 Route::prefix('/sizes')->controller(SizeController::class)->group(function () {
     Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sizes.all']);
     Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:sizes.find']);
@@ -531,6 +555,7 @@ foreach ([
     'colors' => Color::class, 'sizes' => Size::class, 'categories' => Category::class, 'collections' => Collection::class,
     'subcategories' => Subcategory::class, 'suppliers' => Supplier::class, 'stores' => Store::class, 'products' => Product::class,
     'technical_sheets' => TechnicalSheet::class, 'production_orders' => ProductionOrder::class,
+    'request_types' => \App\Models\RequestType::class, 'requisitions' => \App\Models\Requisition::class,
 ] as $prefix => $model) {
     Route::get("/{$prefix}/audits/{id}", [AuditController::class, 'record'])
         ->defaults('model', $model)

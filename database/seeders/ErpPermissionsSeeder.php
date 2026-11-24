@@ -27,7 +27,45 @@ class ErpPermissionsSeeder extends Seeder
             }
         }
 
+        // El permiso de gestión de solicitudes se llamaba requisitions.change_status: se renombra (conserva su id y sus asignaciones)
+        $old = Permission::where('name', 'requisitions.change_status')->first();
+
+        if ($old && !Permission::where('name', 'requisitions.manage')->exists()) {
+            $old->update(['name' => 'requisitions.manage', 'title' => 'Gestionar solicitudes']);
+        }
+
         $groups = [
+            [
+                'role' => ['name' => 'request_types', 'title' => 'Tipos de solicitud', 'description' => 'Gestión de los tipos de solicitud y la estructura de sus formularios.'],
+                'permissions' => [
+                    ['name' => 'request_types.all', 'title' => 'Listar tipos de solicitud', 'description' => 'Permite listar tipos de solicitud.'],
+                    ['name' => 'request_types.find', 'title' => 'Consultar tipo de solicitud', 'description' => 'Permite consultar un tipo de solicitud.'],
+                    ['name' => 'request_types.store', 'title' => 'Crear tipo de solicitud', 'description' => 'Permite crear tipos de solicitud con sus campos.'],
+                    ['name' => 'request_types.update', 'title' => 'Actualizar tipo de solicitud', 'description' => 'Permite actualizar tipos de solicitud y sus campos.'],
+                    ['name' => 'request_types.delete', 'title' => 'Eliminar tipo de solicitud', 'description' => 'Permite inactivar tipos de solicitud.'],
+                    ['name' => 'request_types.restore', 'title' => 'Restaurar tipo de solicitud', 'description' => 'Permite restaurar tipos de solicitud.'],
+                ],
+            ],
+            [
+                // Lo normal: cada quien crea y ve solo sus solicitudes
+                'role' => ['name' => 'requisitions', 'title' => 'Solicitudes', 'description' => 'Crear solicitudes y ver, editar o anular las propias.'],
+                'permissions' => [
+                    ['name' => 'requisitions.all', 'title' => 'Listar mis solicitudes', 'description' => 'Permite listar las solicitudes propias.'],
+                    ['name' => 'requisitions.find', 'title' => 'Consultar solicitud', 'description' => 'Permite consultar una solicitud propia.'],
+                    ['name' => 'requisitions.store', 'title' => 'Crear solicitud', 'description' => 'Permite crear solicitudes.'],
+                    ['name' => 'requisitions.update', 'title' => 'Actualizar solicitud', 'description' => 'Permite editar una solicitud propia mientras esté pendiente.'],
+                    ['name' => 'requisitions.delete', 'title' => 'Anular solicitud', 'description' => 'Permite anular una solicitud propia mientras esté pendiente.'],
+                    ['name' => 'requisitions.restore', 'title' => 'Reactivar solicitud', 'description' => 'Permite reactivar una solicitud propia anulada.'],
+                ],
+            ],
+            [
+                // Especial: quien gestiona ve las de todos y cambia su estado
+                'role' => ['name' => 'requisitions.management', 'title' => 'Gestión de solicitudes', 'description' => 'Ver las solicitudes de todos y cambiar su estado.'],
+                'permissions' => [
+                    ['name' => 'requisitions.view_all', 'title' => 'Ver todas las solicitudes', 'description' => 'Permite ver las solicitudes de todos los usuarios.'],
+                    ['name' => 'requisitions.manage', 'title' => 'Gestionar solicitudes', 'description' => 'Permite gestionar solicitudes: pasarlas a revisión, aprobarlas, ponerlas en proceso, completarlas o rechazarlas.'],
+                ],
+            ],
             [
                 'role' => ['name' => 'collections', 'title' => 'Colecciones', 'description' => 'Gestión de colecciones.'],
                 'permissions' => [
