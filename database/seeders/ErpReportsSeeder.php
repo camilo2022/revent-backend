@@ -172,10 +172,10 @@ class ErpReportsSeeder extends Seeder
                     'context' => ['label' => 'Tipo de solicitud', 'model' => RequestType::class, 'key' => 'request_type_id', 'source' => 'settings.form', 'values' => 'data'],
                     'fields' => [
                         ['name' => 'Solicitud', 'fields' => [
-                            $this->field('N°', 'id'), $this->field('Fecha', 'date', 'date'), $this->field('Estado', 'status'),
-                            $this->field('Creada por', 'user_created.username'), $this->field('Última actualización por', 'user_updated.username'),
-                            $this->field('Observación', 'observation'), $this->field('Observación de gestión', 'status_observation'),
-                            $this->field('Creada', 'created_at', 'datetime'),
+                            $this->field('N°', 'id'), $this->field('FECHA', 'date', 'date'), $this->field('ESTADO', 'status'),
+                            $this->field('CREADA POR', 'user_created.username'), $this->field('ÚLTIMA ACTUALIZACIÓN POR', 'user_updated.username'),
+                            $this->field('OBSERVACIÓN', 'observation'), $this->field('OBSERVACIÓN DE GESTIÓN', 'status_observation'),
+                            $this->field('CREADA', 'created_at', 'datetime'),
                         ]],
                     ],
                     'filters' => [

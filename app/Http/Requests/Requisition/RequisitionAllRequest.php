@@ -6,7 +6,7 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
-/** Listar solicitudes: las propias, o todas con requisitions.view_all; con filtros por tipo, estado, usuario y fechas. */
+/** Listar solicitudes: las propias, o todas con requisitions.view_all; mine=1 deja solo las propias. */
 class RequisitionAllRequest extends FormRequest
 {
     protected function failedValidation(Validator $validator)

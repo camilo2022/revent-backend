@@ -85,7 +85,9 @@ class Requisition extends Model implements Auditable
         return $this->hasOneThrough(User::class, Audit::class, 'auditable_id', 'id', 'id', 'user_id')
             ->where('audits.auditable_type', self::class)
             ->where('audits.event', 'created')
-            ->where('audits.user_type', User::class);
+            ->where('audits.user_type', User::class)
+            ->withTrashed()
+            ->orderBy('audits.id');
     }
 
     /** Último que la actualizó (quien la gestiona al cambiarle el estado): el último evento «updated» de la auditoría. */
@@ -95,6 +97,7 @@ class Requisition extends Model implements Auditable
             ->where('audits.auditable_type', self::class)
             ->where('audits.event', 'updated')
             ->where('audits.user_type', User::class)
+            ->withTrashed()
             ->orderByDesc('audits.id');
     }
 

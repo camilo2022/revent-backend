@@ -78,7 +78,7 @@ class RequisitionController extends Controller
     public function all(RequisitionAllRequest $request)
     {
         try {
-            $requisitions = Requisition::with(['requestType', 'user_created', 'user_updated'])
+            $requisitions = Requisition::with(['requestType', 'user_created.employee.person', 'user_updated.employee.person'])
                 ->visibleTo($request->user())
                 ->when($request->boolean('mine'), function ($query) use ($request) {
                     return $query->createdBy($request->user()->id);
@@ -132,7 +132,7 @@ class RequisitionController extends Controller
     public function find(RequisitionFindRequest $request, $id)
     {
         try {
-            $requisition = Requisition::with(['requestType', 'user_created', 'user_updated'])
+            $requisition = Requisition::with(['requestType', 'user_created.employee.person', 'user_updated.employee.person'])
                 ->visibleTo($request->user())
                 ->withTrashed()
                 ->findOrFail($id);

@@ -3,13 +3,16 @@
 namespace App\Exports;
 
 use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Cell\StringValueBinder;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /** Excel del reporte: una columna por campo elegido y la fila de títulos resaltada. */
-class ReportExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyles
+// Todo se escribe como texto: lo que escriben las personas (observaciones, respuestas) no se vuelve fórmula
+class ReportExport extends StringValueBinder implements FromArray, ShouldAutoSize, WithCustomValueBinder, WithHeadings, WithStyles
 {
     /**
      * @param array<int, array{data_key: string, label: string}> $columns

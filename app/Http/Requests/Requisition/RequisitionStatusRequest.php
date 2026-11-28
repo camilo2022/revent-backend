@@ -60,7 +60,7 @@ class RequisitionStatusRequest extends FormRequest
             }
 
             // Quien crea una solicitud no la gestiona: la gestiona otra persona
-            if ((int) $requisition->user_created?->id === (int) $this->user()->id) {
+            if (!$requisition->user_created || (int) $requisition->user_created->id === (int) $this->user()->id) {
                 $validator->errors()->add('status', 'No puedes gestionar una solicitud que creaste tú.');
 
                 return;

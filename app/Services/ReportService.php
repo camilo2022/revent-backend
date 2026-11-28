@@ -24,7 +24,7 @@ class ReportService
     {
         $context = $report->settings->context ?? null;
 
-        return $context && $contextId ? $context->model::find($contextId) : null;
+        return $context && is_scalar($contextId) && $contextId !== '' ? $context->model::find($contextId) : null;
     }
 
     /** Grupos de campos del reporte: los configurados más, si hay contexto elegido, los de su formulario. */
@@ -223,6 +223,16 @@ class ReportService
         $relation === '' ? $condition($query) : $query->whereHas($relation, $condition);
     }
 
+    /** Fecha con formato; si el valor no es una fecha se deja como vino. */
+    private function date($value, string $format)
+    {
+        try {
+            return Carbon::parse($value)->format($format);
+        } catch (\Throwable) {
+            return is_scalar($value) ? $value : '';
+        }
+    }
+
     private function format($value, string $type)
     {
         if ($value === null) {
@@ -230,8 +240,8 @@ class ReportService
         }
 
         return match ($type) {
-            'date' => Carbon::parse($value)->format('Y-m-d'),
-            'datetime' => Carbon::parse($value)->format('Y-m-d H:i'),
+            'date' => $this->date($value, 'Y-m-d'),
+            'datetime' => $this->date($value, 'Y-m-d H:i'),
             'money' => (float) $value,
             'boolean' => $value ? 'Sí' : 'No',
             // Archivos: nombre y enlace de cada uno (en pantalla se ven con el ojito; en Excel van los enlaces)

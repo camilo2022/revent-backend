@@ -246,7 +246,11 @@ class RequisitionTest extends TestCase
             'fields' => [['name' => 'Solicitud', 'fields' => [['label' => 'N°', 'data_key' => 'id', 'type' => 'text']]]],
             'filters' => [],
         ]]);
-        $this->acting('operaciones', ['reports.find', 'reports.generate']);
+        $this->acting('operaciones', ['reports.all', 'reports.find', 'reports.generate']);
+
+        // La lista de reportes trae el contexto con sus opciones
+        $listed = collect($this->getJson('/api/reports/all')->assertOk()->json('data.reports'))->firstWhere('id', $report->id);
+        $this->assertSame('Tipo de solicitud', $listed['context']['label']);
 
         // Con el tipo elegido el reporte trae sus campos como columnas
         $groups = $this->getJson("/api/reports/find/{$report->id}?context={$type->id}")->assertOk()->json('data.report.fields');
@@ -257,5 +261,19 @@ class RequisitionTest extends TestCase
         $rows = $this->postJson("/api/reports/generate/{$report->id}", ['context' => $type->id, 'fields' => ['id', 'data.usage', 'data.supports']])
             ->assertOk()->json('data.rows');
         $this->assertSame([['id' => $requisition->id, 'data.usage' => 'IMPRESO', 'data.supports' => [['name' => 'arte.pdf', 'url' => 'http://x/arte.pdf']]]], $rows);
+
+        // Un contexto que no es un valor simple es un error de validación, no un 500
+        $this->postJson("/api/reports/generate/{$report->id}", ['context' => [$type->id], 'fields' => ['id']])->assertStatus(422)->assertJsonValidationErrors('context');
+    }
+
+    public function test_sin_creador_en_la_auditoria_nadie_la_gestiona(): void
+    {
+        $type = $this->type();
+        Requisition::disableAuditing();
+        $requisition = Requisition::create(['request_type_id' => $type->id, 'date' => now(), 'status' => Requisition::PENDING, 'data' => [], 'fields' => []]);
+        Requisition::enableAuditing();
+
+        $this->acting('operaciones', ['requisitions.all', 'requisitions.view_all', 'requisitions.manage']);
+        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => Requisition::IN_REVIEW])->assertStatus(422)->assertJsonValidationErrors('status');
     }
 }

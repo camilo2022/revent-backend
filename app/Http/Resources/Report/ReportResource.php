@@ -10,6 +10,8 @@ class ReportResource extends JsonResource
     /** Definición pública del reporte: nombre, grupos de campos y filtros (sin el modelo interno). Con contexto elegido suma sus campos. */
     public static function map($report, $contextId = null): array
     {
+        // En la colección cada reporte llega envuelto en este resource
+        $report = $report instanceof JsonResource ? $report->resource : $report;
         $context = $report->settings->context ?? null;
 
         return [
