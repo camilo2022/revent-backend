@@ -27,9 +27,15 @@ class ReportExport implements FromArray, ShouldAutoSize, WithHeadings, WithStyle
     public function array(): array
     {
         return array_map(
-            fn ($row) => array_map(fn ($column) => $row[$column['data_key']] ?? '', $this->columns),
+            fn ($row) => array_map(fn ($column) => $this->cell($row[$column['data_key']] ?? ''), $this->columns),
             $this->rows
         );
+    }
+
+    /** Los archivos (lista de { name, url }) van como sus enlaces, uno por línea. */
+    private function cell($value)
+    {
+        return is_array($value) ? implode("\n", array_map(fn ($file) => $file['url'] ?? '', $value)) : $value;
     }
 
     public function styles(Worksheet $sheet): array

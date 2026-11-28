@@ -7,6 +7,8 @@ use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderDetailQuantity;
 use App\Models\Report;
+use App\Models\RequestType;
+use App\Models\Requisition;
 use App\Models\TechnicalSheet;
 use Illuminate\Database\Seeder;
 
@@ -157,6 +159,28 @@ class ErpReportsSeeder extends Seeder
                         'size' => $this->select('Talla', 'sizes', 'product_detail.assignable_id'),
                         'color' => $this->select('Color', 'colors', 'production_order_detail.product_detail.assignable_id'),
                         'due_date' => $this->range('Fecha de entrega', 'production_order_detail.production_order.due_date'),
+                    ],
+                ],
+            ],
+            [
+                'name' => 'Solicitudes',
+                'description' => 'Solicitudes de un tipo con las respuestas de su formulario como columnas y sus archivos.',
+                'settings' => [
+                    'model' => Requisition::class,
+                    // Contexto obligatorio (como en Kanri): el tipo de solicitud; los campos de su formulario (settings.form)
+                    // son columnas y los valores salen de las respuestas de cada solicitud (data)
+                    'context' => ['label' => 'Tipo de solicitud', 'model' => RequestType::class, 'key' => 'request_type_id', 'source' => 'settings.form', 'values' => 'data'],
+                    'fields' => [
+                        ['name' => 'Solicitud', 'fields' => [
+                            $this->field('N°', 'id'), $this->field('Fecha', 'date', 'date'), $this->field('Estado', 'status'),
+                            $this->field('Creada por', 'user_created.username'), $this->field('Última actualización por', 'user_updated.username'),
+                            $this->field('Observación', 'observation'), $this->field('Observación de gestión', 'status_observation'),
+                            $this->field('Creada', 'created_at', 'datetime'),
+                        ]],
+                    ],
+                    'filters' => [
+                        'status' => $this->select('Estado', 'status', 'status', array_map(fn ($s) => ['value' => $s, 'label' => $s], Requisition::statuses()), true),
+                        'date' => $this->range('Fecha', 'date', true),
                     ],
                 ],
             ],

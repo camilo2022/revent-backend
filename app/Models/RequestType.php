@@ -21,7 +21,7 @@ class RequestType extends Model implements Auditable
 {
     use Auditing, SoftDeletes;
 
-    public const ITEM_ID = 18;
+    public const ITEM_ID = 19;
 
     /** Tipos de campo del formulario. */
     public const FIELD_TYPES = [

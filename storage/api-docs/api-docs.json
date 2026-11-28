@@ -18440,6 +18440,16 @@
                             "type": "integer",
                             "example": 1
                         }
+                    },
+                    {
+                        "name": "context",
+                        "in": "query",
+                        "description": "Contexto elegido (ej. tipo de solicitud): la definición suma sus campos",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "example": 67
+                        }
                     }
                 ],
                 "responses": {
@@ -18505,6 +18515,11 @@
                                     "fields"
                                 ],
                                 "properties": {
+                                    "context": {
+                                        "description": "Obligatorio si el reporte tiene contexto (ej. el tipo de solicitud en el reporte Solicitudes): sus campos pasan a ser columnas (data.<campo>)",
+                                        "type": "integer",
+                                        "example": 67
+                                    },
                                     "fields": {
                                         "description": "data_key de los campos elegidos",
                                         "type": "array",
@@ -18586,6 +18601,11 @@
                                     "fields"
                                 ],
                                 "properties": {
+                                    "context": {
+                                        "description": "Obligatorio si el reporte tiene contexto (ej. el tipo de solicitud en el reporte Solicitudes): sus campos pasan a ser columnas (data.<campo>)",
+                                        "type": "integer",
+                                        "example": 67
+                                    },
                                     "fields": {
                                         "type": "array",
                                         "items": {
@@ -19242,7 +19262,6 @@
                                 "date",
                                 "status",
                                 "request_type_id",
-                                "user_id",
                                 "created_at",
                                 "updated_at",
                                 "deleted_at"
@@ -19277,56 +19296,6 @@
                         "schema": {
                             "type": "boolean",
                             "example": false
-                        }
-                    },
-                    {
-                        "name": "request_type_id",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer"
-                        }
-                    },
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "pending",
-                                "in_review",
-                                "approved",
-                                "in_process",
-                                "completed",
-                                "rejected"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "user_id",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "integer"
-                        }
-                    },
-                    {
-                        "name": "date_start",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date"
-                        }
-                    },
-                    {
-                        "name": "date_end",
-                        "in": "query",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date"
                         }
                     },
                     {
@@ -19595,7 +19564,7 @@
                     "Requisitions - Requisitions"
                 ],
                 "summary": "Crear una solicitud",
-                "description": "Permiso: requisitions.store. La fecha, el usuario (el logueado) y el estado (Pendiente) los pone el sistema. data lleva las respuestas a los campos del tipo, validadas con su estructura. Si el tipo tiene campos de archivo se envía como multipart/form-data con data[clave][]=archivo.",
+                "description": "Permiso: requisitions.store. La fecha y el estado (Pendiente) los pone el sistema; quien la crea queda en la auditoría. data lleva las respuestas a los campos del tipo, validadas con su estructura. Si el tipo tiene campos de archivo se envía como multipart/form-data con data[clave][]=archivo.",
                 "operationId": "0d2f4665e77357b57717377a8eff7c07",
                 "requestBody": {
                     "required": true,
@@ -19777,7 +19746,7 @@
                     "Requisitions - Requisitions"
                 ],
                 "summary": "Cambiar el estado de una solicitud (gestión)",
-                "description": "Permiso: requisitions.manage (y ver la solicitud: requisitions.view_all). Nadie gestiona una solicitud que creó. 409 si cambió de estado mientras tanto. Pendiente → En revisión / Rechazada; En revisión → Aprobada / Rechazada / Pendiente; Aprobada → En proceso / Rechazada; En proceso → Completada; Rechazada → Pendiente. Rechazar exige el motivo.",
+                "description": "Permiso: requisitions.manage (y ver la solicitud: requisitions.view_all). Nadie gestiona una solicitud que creó. Pendiente → En revisión / Rechazado; En revisión → Aprobado / Rechazado / Pendiente; Aprobado → En progreso / Rechazado; En progreso → Completado; Rechazado → Pendiente. Rechazar exige el motivo.",
                 "operationId": "316c511bc35f4aca2487ca859ecac809",
                 "parameters": [
                     {
@@ -19802,14 +19771,14 @@
                                     "status": {
                                         "type": "string",
                                         "enum": [
-                                            "pending",
-                                            "in_review",
-                                            "approved",
-                                            "in_process",
-                                            "completed",
-                                            "rejected"
+                                            "Pendiente",
+                                            "En revisión",
+                                            "Aprobado",
+                                            "En progreso",
+                                            "Completado",
+                                            "Rechazado"
                                         ],
-                                        "example": "in_review"
+                                        "example": "En revisión"
                                     },
                                     "status_observation": {
                                         "type": "string",
@@ -39245,10 +39214,6 @@
                         "type": "integer",
                         "example": 120
                     },
-                    "user_id": {
-                        "type": "integer",
-                        "example": 42
-                    },
                     "date": {
                         "type": "string",
                         "format": "date",
@@ -39257,33 +39222,20 @@
                     "status": {
                         "type": "string",
                         "enum": [
-                            "pending",
-                            "in_review",
-                            "approved",
-                            "in_process",
-                            "completed",
-                            "rejected"
+                            "Pendiente",
+                            "En revisión",
+                            "Aprobado",
+                            "En progreso",
+                            "Completado",
+                            "Rechazado"
                         ],
-                        "example": "pending"
-                    },
-                    "status_label": {
-                        "type": "string",
                         "example": "Pendiente"
                     },
                     "next_statuses": {
                         "type": "array",
                         "items": {
-                            "properties": {
-                                "status": {
-                                    "type": "string",
-                                    "example": "in_review"
-                                },
-                                "label": {
-                                    "type": "string",
-                                    "example": "En revisión"
-                                }
-                            },
-                            "type": "object"
+                            "type": "string",
+                            "example": "En revisión"
                         }
                     },
                     "observation": {
@@ -39329,7 +39281,8 @@
                         },
                         "type": "object"
                     },
-                    "user": {
+                    "user_created": {
+                        "description": "Quien la creó (auditoría)",
                         "properties": {
                             "id": {
                                 "type": "integer",
@@ -39344,7 +39297,27 @@
                                 "example": "Líder Tiendas"
                             }
                         },
-                        "type": "object"
+                        "type": "object",
+                        "nullable": true
+                    },
+                    "user_updated": {
+                        "description": "Último que la actualizó, ej. quien la gestiona (auditoría)",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 42
+                            },
+                            "username": {
+                                "type": "string",
+                                "example": "lider.tiendas"
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Líder Tiendas"
+                            }
+                        },
+                        "type": "object",
+                        "nullable": true
                     },
                     "created_at": {
                         "type": "string",

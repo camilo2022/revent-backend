@@ -69,6 +69,7 @@ class ReportController extends Controller
      *     summary="Consultar un reporte (campos y filtros disponibles)",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(name="id", in="path", required=true, description="Identificador del reporte", @OA\Schema(type="integer", example=1)),
+     *     @OA\Parameter(name="context", in="query", required=false, description="Contexto elegido (ej. tipo de solicitud): la definición suma sus campos", @OA\Schema(type="integer", example=67)),
      *     @OA\Response(response=200, description="Reporte cargado correctamente"),
      *     @OA\Response(response=401, description="No autenticado", @OA\JsonContent(ref="#/components/schemas/UnauthorizedResponse")),
      *     @OA\Response(response=422, description="Error de validación"),
@@ -80,7 +81,7 @@ class ReportController extends Controller
         try {
             $report = Report::findOrFail($id);
 
-            return $this->successResponse(['report' => ReportResource::map($report)], $this->getMessage('Success'), 200);
+            return $this->successResponse(['report' => ReportResource::map($report, $request->input('context'))], $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -95,6 +96,7 @@ class ReportController extends Controller
      *     @OA\Parameter(name="id", in="path", required=true, description="Identificador del reporte", @OA\Schema(type="integer", example=1)),
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"fields"},
+     *         @OA\Property(property="context", type="integer", description="Obligatorio si el reporte tiene contexto (ej. el tipo de solicitud en el reporte Solicitudes): sus campos pasan a ser columnas (data.<campo>)", example=67),
      *         @OA\Property(property="fields", type="array", description="data_key de los campos elegidos", @OA\Items(type="string", example="code")),
      *         @OA\Property(property="filters", type="object", description="Filtros por clave: lista de valores (select) o {from, to} (date_range)")
      *     )),
@@ -108,7 +110,7 @@ class ReportController extends Controller
     {
         try {
             $report = Report::findOrFail($id);
-            $result = $this->service->run($report, $request->input('fields', []), $request->input('filters', []), $request->boolean('pivot'));
+            $result = $this->service->run($report, $request->input('fields', []), $request->input('filters', []), $request->boolean('pivot'), $request->input('context'));
 
             return $this->successResponse($result, $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
@@ -125,6 +127,7 @@ class ReportController extends Controller
      *     @OA\Parameter(name="id", in="path", required=true, description="Identificador del reporte", @OA\Schema(type="integer", example=1)),
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"fields"},
+     *         @OA\Property(property="context", type="integer", description="Obligatorio si el reporte tiene contexto (ej. el tipo de solicitud en el reporte Solicitudes): sus campos pasan a ser columnas (data.<campo>)", example=67),
      *         @OA\Property(property="fields", type="array", @OA\Items(type="string", example="code")),
      *         @OA\Property(property="filters", type="object")
      *     )),
@@ -138,7 +141,7 @@ class ReportController extends Controller
     {
         try {
             $report = Report::findOrFail($id);
-            $result = $this->service->run($report, $request->input('fields', []), $request->input('filters', []), $request->boolean('pivot'));
+            $result = $this->service->run($report, $request->input('fields', []), $request->input('filters', []), $request->boolean('pivot'), $request->input('context'));
             $name = str($report->name)->slug('_') . '_' . now()->format('Ymd_His') . '.xlsx';
 
             return Excel::download(new ReportExport($result['columns'], $result['rows']), $name);

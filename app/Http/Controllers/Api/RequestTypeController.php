@@ -125,7 +125,7 @@ class RequestTypeController extends Controller
             'rules_by_type' => RequestType::RULES_BY_TYPE,
             'with_cardinality' => RequestType::WITH_CARDINALITY,
             'models' => array_map(fn ($model) => $model['label'], $this->getModelTypes()),
-            'statuses' => Requisition::STATUSES,
+            'statuses' => Requisition::statuses(),
         ], $this->getMessage('Success'), 200);
     }
 

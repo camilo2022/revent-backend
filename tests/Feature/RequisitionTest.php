@@ -7,7 +7,9 @@ use App\Models\Requisition;
 use App\Models\Store;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Sanctum;
+use OwenIt\Auditing\Models\Audit;
 use Tests\TestCase;
 
 /**
@@ -21,14 +23,38 @@ class RequisitionTest extends TestCase
 
     private const OWN = ['requisitions.all', 'requisitions.find', 'requisitions.store', 'requisitions.update', 'requisitions.delete', 'requisitions.restore'];
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Quien crea y quien actualiza salen de la auditoría: se audita también al correr las pruebas
+        config(['audit.console' => true]);
+    }
+
     private function acting(string $username, array $permissions): User
     {
         $user = User::where('username', $username)->firstOrFail();
         $user->syncRoles([]);
         $user->syncPermissions($permissions);
         Sanctum::actingAs($user = $user->fresh());
+        // La auditoría toma el usuario del guard api
+        Auth::guard('api')->setUser($user);
 
         return $user;
+    }
+
+    /** Solicitud creada por $owner: el creador queda en la auditoría (evento created), como al crearla por la API. */
+    private function requisitionOf(string $username, RequestType $type, string $status = Requisition::PENDING, array $fields = []): Requisition
+    {
+        Requisition::disableAuditing();
+        $requisition = Requisition::create(['request_type_id' => $type->id, 'date' => now(), 'status' => $status, 'data' => [], 'fields' => $fields]);
+        Requisition::enableAuditing();
+
+        Audit::create([
+            'auditable_type' => Requisition::class, 'auditable_id' => $requisition->id, 'event' => 'created',
+            'user_type' => User::class, 'user_id' => User::where('username', $username)->value('id'), 'old_values' => [], 'new_values' => [],
+        ]);
+
+        return $requisition;
     }
 
     private function type(): RequestType
@@ -80,8 +106,8 @@ class RequisitionTest extends TestCase
 
         $response = $this->postJson('/api/requisitions/store', ['request_type_id' => $type->id, 'observation' => 'Urgente', 'data' => ['store_id' => $store->id, 'usage' => 'IMPRESO', 'piece_types' => ['AFICHE'], 'title' => 'Promo', 'extra' => 'no se guarda']])
             ->assertStatus(201)
-            ->assertJsonPath('data.requisition.status', 'pending')
-            ->assertJsonPath('data.requisition.user_id', $user->id)
+            ->assertJsonPath('data.requisition.status', Requisition::PENDING)
+            ->assertJsonPath('data.requisition.user_created.id', $user->id)
             ->assertJsonPath('data.requisition.data.store_id', ['id' => $store->id, 'name' => $store->name])
             ->assertJsonPath('data.requisition.data.piece_types', ['AFICHE'])
             ->assertJsonPath('data.requisition.date', now()->toDateString());
@@ -93,9 +119,8 @@ class RequisitionTest extends TestCase
     public function test_cada_quien_ve_las_suyas_y_quien_gestiona_ve_todas(): void
     {
         $type = $this->type();
-        $alegra = User::where('username', 'alegra')->firstOrFail();
-        $mine = Requisition::create(['request_type_id' => $type->id, 'user_id' => $alegra->id, 'date' => now(), 'status' => 'pending', 'data' => [], 'fields' => []]);
-        $others = Requisition::create(['request_type_id' => $type->id, 'user_id' => User::where('username', 'operaciones')->value('id'), 'date' => now(), 'status' => 'pending', 'data' => [], 'fields' => []]);
+        $mine = $this->requisitionOf('alegra', $type);
+        $others = $this->requisitionOf('operaciones', $type);
 
         $this->acting('alegra', self::OWN);
         $ids = collect($this->getJson('/api/requisitions/all?request_type_id=' . $type->id)->assertOk()->json('data.requisitions'))->pluck('id');
@@ -112,15 +137,14 @@ class RequisitionTest extends TestCase
     {
         $type = $this->type();
         $store = $this->alegra();
-        $alegra = User::where('username', 'alegra')->firstOrFail();
-        $requisition = Requisition::create(['request_type_id' => $type->id, 'user_id' => $alegra->id, 'date' => now(), 'status' => 'in_review', 'data' => [], 'fields' => $type->fields()]);
+        $requisition = $this->requisitionOf('alegra', $type, Requisition::IN_REVIEW, $type->fields());
 
         $this->acting('alegra', self::OWN);
         $this->putJson("/api/requisitions/update/{$requisition->id}", ['data' => ['store_id' => $store->id, 'usage' => 'DIGITAL']])
             ->assertStatus(422)->assertJsonValidationErrors('id');
         $this->deleteJson("/api/requisitions/delete/{$requisition->id}")->assertStatus(422);
 
-        $requisition->update(['status' => 'pending']);
+        $requisition->update(['status' => Requisition::PENDING]);
         $this->putJson("/api/requisitions/update/{$requisition->id}", ['data' => ['store_id' => $store->id, 'usage' => 'DIGITAL']])
             ->assertOk()->assertJsonPath('data.requisition.data.usage', 'DIGITAL');
     }
@@ -128,16 +152,19 @@ class RequisitionTest extends TestCase
     public function test_quien_gestiona_cambia_el_estado_solo_por_los_pasos_permitidos(): void
     {
         $type = $this->type();
-        $requisition = Requisition::create(['request_type_id' => $type->id, 'user_id' => User::where('username', 'alegra')->value('id'), 'date' => now(), 'status' => 'pending', 'data' => [], 'fields' => []]);
+        $requisition = $this->requisitionOf('alegra', $type);
 
         $this->acting('alegra', self::OWN);
-        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => 'in_review'])->assertStatus(403);
+        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => Requisition::IN_REVIEW])->assertStatus(403);
 
-        $this->acting('operaciones', ['requisitions.all', 'requisitions.view_all', 'requisitions.manage']);
-        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => 'completed'])->assertStatus(422)->assertJsonValidationErrors('status');
-        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => 'rejected'])->assertStatus(422)->assertJsonValidationErrors('status_observation');
-        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => 'in_review', 'status_observation' => 'Lo revisa diseño'])
-            ->assertOk()->assertJsonPath('data.requisition.status', 'in_review')->assertJsonPath('data.requisition.status_label', 'En revisión');
+        $manager = $this->acting('operaciones', ['requisitions.all', 'requisitions.view_all', 'requisitions.manage']);
+        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => Requisition::COMPLETED])->assertStatus(422)->assertJsonValidationErrors('status');
+        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => Requisition::REJECTED])->assertStatus(422)->assertJsonValidationErrors('status_observation');
+        $this->putJson("/api/requisitions/status/{$requisition->id}", ['status' => Requisition::IN_REVIEW, 'status_observation' => 'Lo revisa diseño'])
+            ->assertOk()->assertJsonPath('data.requisition.status', 'En revisión')
+            // El último que la actualizó (quien la gestiona) sale de la auditoría; quien la creó sigue siendo alegra
+            ->assertJsonPath('data.requisition.user_updated.id', $manager->id)
+            ->assertJsonPath('data.requisition.user_created.username', 'alegra');
     }
 
     public function test_los_campos_de_archivo_suben_conservan_y_quitan_archivos(): void
@@ -171,7 +198,7 @@ class RequisitionTest extends TestCase
     {
         \Illuminate\Support\Facades\Storage::fake('public');
         $type = $this->type();
-        $others = Requisition::create(['request_type_id' => $type->id, 'user_id' => User::where('username', 'operaciones')->value('id'), 'date' => now(), 'status' => 'pending', 'data' => [], 'fields' => []]);
+        $others = $this->requisitionOf('operaciones', $type);
 
         // La auditoría de una solicitud ajena no se ve sin «ver todas»
         $this->acting('alegra', [...self::OWN, 'audits.find']);
@@ -179,7 +206,7 @@ class RequisitionTest extends TestCase
 
         // Quien gestiona no gestiona las suyas
         $this->acting('operaciones', ['requisitions.all', 'requisitions.view_all', 'requisitions.manage']);
-        $this->putJson("/api/requisitions/status/{$others->id}", ['status' => 'in_review'])->assertStatus(422)->assertJsonValidationErrors(['status' => 'No puedes gestionar una solicitud que creaste tú.']);
+        $this->putJson("/api/requisitions/status/{$others->id}", ['status' => Requisition::IN_REVIEW])->assertStatus(422)->assertJsonValidationErrors(['status' => 'No puedes gestionar una solicitud que creaste tú.']);
 
         // Un HTML con nombre .pdf se rechaza por su contenido
         $fileType = RequestType::create(['name' => 'PRUEBA HTML', 'description' => 'x', 'settings' => ['form' => [['field' => 'supports', 'label' => 'SOPORTES', 'type' => 'file', 'rules' => []]]]]);
@@ -203,5 +230,32 @@ class RequisitionTest extends TestCase
         $this->assertSame([$this->alegra()->name], $names->all());
 
         $this->getJson('/api/requisitions/options/planetas')->assertStatus(422);
+    }
+
+    public function test_reporte_de_solicitudes_por_tipo_con_sus_columnas_y_archivos(): void
+    {
+        $type = RequestType::create(['name' => 'PRUEBA REPORTE', 'description' => 'x', 'settings' => ['form' => [
+            ['field' => 'usage', 'label' => 'USO', 'type' => 'select', 'options' => ['DIGITAL', 'IMPRESO'], 'cardinality' => 'single', 'rules' => []],
+            ['field' => 'supports', 'label' => 'SOPORTES', 'type' => 'file', 'rules' => []],
+        ]]]);
+        $requisition = $this->requisitionOf('alegra', $type);
+        $requisition->update(['data' => ['usage' => 'IMPRESO', 'supports' => [['name' => 'arte.pdf', 'path' => 'requisitions/1/x.pdf', 'url' => 'http://x/arte.pdf', 'size' => 10]]]]);
+        $report = \App\Models\Report::create(['name' => 'PRUEBA SOLICITUDES', 'description' => 'x', 'settings' => [
+            'model' => Requisition::class,
+            'context' => ['label' => 'Tipo de solicitud', 'model' => RequestType::class, 'key' => 'request_type_id', 'source' => 'settings.form', 'values' => 'data'],
+            'fields' => [['name' => 'Solicitud', 'fields' => [['label' => 'N°', 'data_key' => 'id', 'type' => 'text']]]],
+            'filters' => [],
+        ]]);
+        $this->acting('operaciones', ['reports.find', 'reports.generate']);
+
+        // Con el tipo elegido el reporte trae sus campos como columnas
+        $groups = $this->getJson("/api/reports/find/{$report->id}?context={$type->id}")->assertOk()->json('data.report.fields');
+        $this->assertSame(['data.usage', 'data.supports'], array_column($groups[1]['fields'], 'data_key'));
+
+        // El tipo es obligatorio; con él salen las respuestas y los archivos con su enlace
+        $this->postJson("/api/reports/generate/{$report->id}", ['fields' => ['id']])->assertStatus(422)->assertJsonValidationErrors('context');
+        $rows = $this->postJson("/api/reports/generate/{$report->id}", ['context' => $type->id, 'fields' => ['id', 'data.usage', 'data.supports']])
+            ->assertOk()->json('data.rows');
+        $this->assertSame([['id' => $requisition->id, 'data.usage' => 'IMPRESO', 'data.supports' => [['name' => 'arte.pdf', 'url' => 'http://x/arte.pdf']]]], $rows);
     }
 }

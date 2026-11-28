@@ -28,7 +28,7 @@ class ReportExportRequest extends FormRequest
     public function rules(): array
     {
         $report = Report::find($this->route('id'));
-        $fields = $report ? array_keys(app(ReportService::class)->configuredFields($report)) : [];
+        $fields = $report ? array_keys(app(ReportService::class)->configuredFields($report, $this->input('context'))) : [];
         $filters = $report ? array_keys(app(ReportService::class)->configuredFilters($report)) : [];
 
         return [
@@ -40,7 +40,21 @@ class ReportExportRequest extends FormRequest
             'filters.*' => ['nullable'],
             'filters.*.from' => ['nullable', 'date'],
             'filters.*.to' => ['nullable', 'date', 'after_or_equal:filters.*.from'],
-        ] + ($filters ? [] : []);
+        ] + $this->contextRules($report);
+    }
+
+    /** Contexto (ej. tipo de solicitud): obligatorio si el reporte lo tiene, y debe existir. */
+    private function contextRules(?Report $report): array
+    {
+        if (!($report?->settings->context ?? null)) {
+            return [];
+        }
+
+        return ['context' => ['required', 'integer', function ($attribute, $value, $fail) use ($report) {
+            if (!app(ReportService::class)->context($report, $value)) {
+                $fail('El valor seleccionado no existe.');
+            }
+        }]];
     }
 
     public function withValidator(Validator $validator): void
@@ -79,12 +93,18 @@ class ReportExportRequest extends FormRequest
     {
         return [
             'id' => 'Identificador del reporte',
+            'context' => $this->contextLabel(),
             'fields' => 'Campos',
             'fields.*' => 'Campo',
             'filters' => 'Filtros',
             'filters.*.from' => 'Fecha inicial',
             'filters.*.to' => 'Fecha final',
         ];
+    }
+
+    private function contextLabel(): string
+    {
+        return Report::find($this->route('id'))?->settings->context->label ?? 'Contexto';
     }
 
     protected function prepareForValidation()

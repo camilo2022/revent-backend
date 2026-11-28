@@ -17,7 +17,6 @@ use App\Models\Requisition;
 use App\Traits\ModelTypes;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -32,17 +31,16 @@ use Illuminate\Support\Facades\Storage;
  *     type="object",
  *     @OA\Property(property="id", type="integer", example=1),
  *     @OA\Property(property="request_type_id", type="integer", example=120),
- *     @OA\Property(property="user_id", type="integer", example=42),
  *     @OA\Property(property="date", type="string", format="date", example="2026-11-23"),
- *     @OA\Property(property="status", type="string", enum={"pending","in_review","approved","in_process","completed","rejected"}, example="pending"),
- *     @OA\Property(property="status_label", type="string", example="Pendiente"),
- *     @OA\Property(property="next_statuses", type="array", @OA\Items(type="object", @OA\Property(property="status", type="string", example="in_review"), @OA\Property(property="label", type="string", example="En revisión"))),
+ *     @OA\Property(property="status", type="string", enum={"Pendiente","En revisión","Aprobado","En progreso","Completado","Rechazado"}, example="Pendiente"),
+ *     @OA\Property(property="next_statuses", type="array", @OA\Items(type="string", example="En revisión")),
  *     @OA\Property(property="observation", type="string", nullable=true, example="Urgente para la apertura"),
  *     @OA\Property(property="status_observation", type="string", nullable=true, example=null),
  *     @OA\Property(property="data", type="object", example={"store_id":{"id":3,"name":"ALEGRA"},"usage":"IMPRESO","piece_types":{"AFICHE","PENDÓN"}}),
  *     @OA\Property(property="fields", type="array", @OA\Items(ref="#/components/schemas/RequestTypeField")),
  *     @OA\Property(property="request_type", type="object", @OA\Property(property="id", type="integer", example=120), @OA\Property(property="name", type="string", example="PIEZAS GRÁFICAS PARA TIENDAS")),
- *     @OA\Property(property="user", type="object", @OA\Property(property="id", type="integer", example=42), @OA\Property(property="username", type="string", example="lider.tiendas"), @OA\Property(property="name", type="string", example="Líder Tiendas")),
+ *     @OA\Property(property="user_created", type="object", nullable=true, description="Quien la creó (auditoría)", @OA\Property(property="id", type="integer", example=42), @OA\Property(property="username", type="string", example="lider.tiendas"), @OA\Property(property="name", type="string", example="Líder Tiendas")),
+ *     @OA\Property(property="user_updated", type="object", nullable=true, description="Último que la actualizó, ej. quien la gestiona (auditoría)", @OA\Property(property="id", type="integer", example=42), @OA\Property(property="username", type="string", example="lider.tiendas"), @OA\Property(property="name", type="string", example="Líder Tiendas")),
  *     @OA\Property(property="created_at", type="string", example="2026-11-23 10:00:00"),
  *     @OA\Property(property="updated_at", type="string", example="2026-11-23 10:00:00"),
  *     @OA\Property(property="deleted_at", type="string", nullable=true, example=null)
@@ -60,15 +58,10 @@ class RequisitionController extends Controller
      *     description="Permiso: requisitions.all (solo las propias). Con requisitions.view_all, las de todos (mine=1 vuelve a mostrar solo las propias).",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(name="search", in="query", required=false, @OA\Schema(type="string", example="alegra")),
-     *     @OA\Parameter(name="column", in="query", required=false, @OA\Schema(type="string", enum={"id","date","status","request_type_id","user_id","created_at","updated_at","deleted_at"})),
+     *     @OA\Parameter(name="column", in="query", required=false, @OA\Schema(type="string", enum={"id","date","status","request_type_id","created_at","updated_at","deleted_at"})),
      *     @OA\Parameter(name="dir", in="query", required=false, @OA\Schema(type="string", enum={"asc","desc"})),
      *     @OA\Parameter(name="per_page", in="query", required=false, @OA\Schema(type="integer", example=10)),
      *     @OA\Parameter(name="with_trashed", in="query", required=false, @OA\Schema(type="boolean", example=false)),
-     *     @OA\Parameter(name="request_type_id", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="status", in="query", required=false, @OA\Schema(type="string", enum={"pending","in_review","approved","in_process","completed","rejected"})),
-     *     @OA\Parameter(name="user_id", in="query", required=false, @OA\Schema(type="integer")),
-     *     @OA\Parameter(name="date_start", in="query", required=false, @OA\Schema(type="string", format="date")),
-     *     @OA\Parameter(name="date_end", in="query", required=false, @OA\Schema(type="string", format="date")),
      *     @OA\Parameter(name="mine", in="query", required=false, @OA\Schema(type="boolean")),
      *     @OA\Response(response=200, description="Lista cargada", @OA\JsonContent(
      *         @OA\Property(property="data", type="object",
@@ -85,23 +78,36 @@ class RequisitionController extends Controller
     public function all(RequisitionAllRequest $request)
     {
         try {
-            $requisitions = Requisition::with(['requestType', 'user.employee.person'])
-                ->visibleTo(Auth::user())
-                ->when($request->boolean('mine'), fn ($query) => $query->where('user_id', Auth::id()))
-                ->when($request->filled('search'), fn ($query) => $query->search($request->input('search')))
-                ->when($request->filled('request_type_id'), fn ($query) => $query->where('request_type_id', $request->integer('request_type_id')))
-                ->when($request->filled('status'), fn ($query) => $query->where('status', $request->input('status')))
-                ->when($request->filled('user_id'), fn ($query) => $query->where('user_id', $request->integer('user_id')))
-                ->when($request->filled('date_start'), fn ($query) => $query->whereDate('date', '>=', $request->input('date_start')))
-                ->when($request->filled('date_end'), fn ($query) => $query->whereDate('date', '<=', $request->input('date_end')))
-                ->when($request->boolean('with_trashed'), fn ($query) => $query->withTrashed())
-                ->when($request->filled('column') && $request->filled('dir'), fn ($query) => $query->orderBy($request->input('column'), $request->input('dir')), fn ($query) => $query->latest('id'));
+            $requisitions = Requisition::with(['requestType', 'user_created', 'user_updated'])
+                ->visibleTo($request->user())
+                ->when($request->boolean('mine'), function ($query) use ($request) {
+                    return $query->createdBy($request->user()->id);
+                })
+                ->when($request->filled('search'), function ($query) use ($request) {
+                    return $query->search($request->input('search'));
+                })
+                ->when($request->boolean('with_trashed'), function ($query) {
+                    return $query->withTrashed();
+                })
+                ->when($request->filled('column') && $request->filled('dir'), function ($query) use ($request) {
+                    return $query->orderBy($request->input('column'), $request->input('dir'));
+                });
 
-            $requisitions = $requisitions->paginate($request->integer('per_page', max(1, $requisitions->count())));
+            $requisitions = $requisitions->paginate($request->integer('per_page', $requisitions->count()));
 
-            return $this->successResponse(new RequisitionCollection($requisitions), $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                new RequisitionCollection($requisitions),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -126,11 +132,24 @@ class RequisitionController extends Controller
     public function find(RequisitionFindRequest $request, $id)
     {
         try {
-            $requisition = Requisition::with(['requestType', 'user.employee.person'])->visibleTo(Auth::user())->withTrashed()->findOrFail($id);
+            $requisition = Requisition::with(['requestType', 'user_created', 'user_updated'])
+                ->visibleTo($request->user())
+                ->withTrashed()
+                ->findOrFail($id);
 
-            return $this->successResponse(new RequisitionResource($requisition), $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -157,9 +176,19 @@ class RequisitionController extends Controller
     public function options(RequisitionOptionsRequest $request, string $model)
     {
         try {
-            return $this->successResponse(['options' => $this->modelTypeOptions($model, Auth::user(), $request->input('search'), $request->integer('page', 1), $request->integer('per_page', 20))], $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                ['options' => $this->modelTypeOptions($model, $request->user(), $request->input('search'), $request->integer('page', 1), $request->integer('per_page', 20))],
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -168,7 +197,7 @@ class RequisitionController extends Controller
      *     path="/requisitions/store",
      *     tags={"Requisitions - Requisitions"},
      *     summary="Crear una solicitud",
-     *     description="Permiso: requisitions.store. La fecha, el usuario (el logueado) y el estado (Pendiente) los pone el sistema. data lleva las respuestas a los campos del tipo, validadas con su estructura. Si el tipo tiene campos de archivo se envía como multipart/form-data con data[clave][]=archivo.",
+     *     description="Permiso: requisitions.store. La fecha y el estado (Pendiente) los pone el sistema; quien la crea queda en la auditoría. data lleva las respuestas a los campos del tipo, validadas con su estructura. Si el tipo tiene campos de archivo se envía como multipart/form-data con data[clave][]=archivo.",
      *     security={{"sanctum":{}}},
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"request_type_id"},
@@ -188,24 +217,36 @@ class RequisitionController extends Controller
     public function store(RequisitionStoreRequest $request)
     {
         try {
-            $requisition = DB::transaction(function () use ($request) {
-                $requisition = new Requisition();
-                $requisition->request_type_id = $request->integer('request_type_id');
-                $requisition->user_id = Auth::id();
-                $requisition->date = now()->toDateString();
-                $requisition->status = 'pending';
-                $requisition->observation = $request->input('observation');
-                $requisition->data = $request->answers();
-                $requisition->fields = $request->fieldsSnapshot();
-                $requisition->save();
+            DB::beginTransaction();
 
-                return $requisition;
-            });
+            $requisition = new Requisition();
+            $requisition->request_type_id = $request->input('request_type_id');
+            $requisition->date = now()->toDateString();
+            $requisition->status = Requisition::PENDING;
+            $requisition->observation = $request->input('observation');
+            $requisition->data = $request->answers();
+            $requisition->fields = $request->fieldsSnapshot();
+            $requisition->save();
 
-            return $this->successResponse(new RequisitionResource($requisition->load(['requestType', 'user.employee.person'])), $this->getMessage('Success'), 201);
+            DB::commit();
+
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                201
+            );
         } catch (\Throwable $e) {
+            DB::rollBack();
+            // Los archivos que alcanzaron a subirse no quedan sueltos
             Storage::disk('public')->delete($request->uploadedFiles());
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -233,22 +274,34 @@ class RequisitionController extends Controller
     public function update(RequisitionUpdateRequest $request, $id)
     {
         try {
-            $requisition = DB::transaction(function () use ($request) {
-                $requisition = $request->requisition();
-                $requisition->observation = $request->input('observation');
-                $requisition->data = $request->answers();
-                $requisition->save();
+            DB::beginTransaction();
 
-                return $requisition;
-            });
+            $requisition = Requisition::findOrFail($id);
+            $requisition->observation = $request->input('observation');
+            $requisition->data = $request->answers();
+            $requisition->save();
 
-            // Archivos que se quitaron al editar: se borran del disco ya guardada la solicitud
+            DB::commit();
+
+            // Los archivos que se quitaron se borran ya guardada la solicitud
             Storage::disk('public')->delete($request->removedFiles());
 
-            return $this->successResponse(new RequisitionResource($requisition->load(['requestType', 'user.employee.person'])), $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
+            DB::rollBack();
             Storage::disk('public')->delete($request->uploadedFiles());
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -257,12 +310,12 @@ class RequisitionController extends Controller
      *     path="/requisitions/status/{id}",
      *     tags={"Requisitions - Requisitions"},
      *     summary="Cambiar el estado de una solicitud (gestión)",
-     *     description="Permiso: requisitions.manage (y ver la solicitud: requisitions.view_all). Nadie gestiona una solicitud que creó. 409 si cambió de estado mientras tanto. Pendiente → En revisión / Rechazada; En revisión → Aprobada / Rechazada / Pendiente; Aprobada → En proceso / Rechazada; En proceso → Completada; Rechazada → Pendiente. Rechazar exige el motivo.",
+     *     description="Permiso: requisitions.manage (y ver la solicitud: requisitions.view_all). Nadie gestiona una solicitud que creó. Pendiente → En revisión / Rechazado; En revisión → Aprobado / Rechazado / Pendiente; Aprobado → En progreso / Rechazado; En progreso → Completado; Rechazado → Pendiente. Rechazar exige el motivo.",
      *     security={{"sanctum":{}}},
      *     @OA\Parameter(name="id", in="path", required=true, @OA\Schema(type="integer", example=1)),
      *     @OA\RequestBody(required=true, @OA\JsonContent(
      *         required={"status"},
-     *         @OA\Property(property="status", type="string", enum={"pending","in_review","approved","in_process","completed","rejected"}, example="in_review"),
+     *         @OA\Property(property="status", type="string", enum={"Pendiente","En revisión","Aprobado","En progreso","Completado","Rechazado"}, example="En revisión"),
      *         @OA\Property(property="status_observation", type="string", example="Se revisa con diseño")
      *     )),
      *     @OA\Response(response=200, description="Estado cambiado", @OA\JsonContent(
@@ -278,26 +331,24 @@ class RequisitionController extends Controller
     public function status(RequisitionStatusRequest $request, $id)
     {
         try {
-            $requisition = DB::transaction(function () use ($request, $id) {
-                $requisition = Requisition::visibleTo(Auth::user())->lockForUpdate()->findOrFail($id);
+            $requisition = Requisition::findOrFail($id);
+            $requisition->status = $request->input('status');
+            $requisition->status_observation = $request->input('status_observation');
+            $requisition->save();
 
-                // Se vuelve a revisar ya bloqueada: otro cambio simultáneo pudo moverla de estado
-                if (!in_array($request->input('status'), Requisition::TRANSITIONS[$requisition->status] ?? [], true)) {
-                    throw new \DomainException('La solicitud cambió de estado mientras la gestionabas (' . Requisition::STATUSES[$requisition->status] . '). Recarga e intenta de nuevo.');
-                }
-
-                $requisition->status = $request->input('status');
-                $requisition->status_observation = $request->input('status_observation');
-                $requisition->save();
-
-                return $requisition;
-            });
-
-            return $this->successResponse(new RequisitionResource($requisition->load(['requestType', 'user.employee.person'])), $this->getMessage('Success'), 200);
-        } catch (\DomainException $e) {
-            return $this->errorResponse(['message' => $e->getMessage(), 'error' => 'Conflict'], 409);
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -318,16 +369,21 @@ class RequisitionController extends Controller
     {
         try {
             $requisition = Requisition::findOrFail($id);
-
-            if ($failure = $this->ownPending($requisition, 'anular')) {
-                return $failure;
-            }
-
             $requisition->delete();
 
-            return $this->successResponse(new RequisitionResource($requisition->load(['requestType', 'user.employee.person'])), $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
     }
 
@@ -348,30 +404,21 @@ class RequisitionController extends Controller
     {
         try {
             $requisition = Requisition::withTrashed()->findOrFail($id);
-
-            if ($failure = $this->ownPending($requisition, 'reactivar')) {
-                return $failure;
-            }
-
             $requisition->restore();
 
-            return $this->successResponse(new RequisitionResource($requisition->load(['requestType', 'user.employee.person'])), $this->getMessage('Success'), 200);
+            return $this->successResponse(
+                new RequisitionResource($requisition),
+                $this->getMessage('Success'),
+                200
+            );
         } catch (\Throwable $e) {
-            return $this->errorResponse(['message' => $this->getMessage(class_basename($e)), 'error' => $e->getMessage()], $this->getCode(class_basename($e)));
+            return $this->errorResponse(
+                [
+                    'message' => $this->getMessage(class_basename($e)),
+                    'error' => $e->getMessage()
+                ],
+                $this->getCode(class_basename($e))
+            );
         }
-    }
-
-    /** Anular y reactivar: solo quien creó la solicitud y mientras esté pendiente. */
-    private function ownPending(Requisition $requisition, string $action)
-    {
-        if ((int) $requisition->user_id !== (int) Auth::id()) {
-            return $this->errorResponse(['message' => "Solo quien creó la solicitud puede {$action}la.", 'error' => 'Forbidden'], 422);
-        }
-
-        if ($requisition->status !== 'pending') {
-            return $this->errorResponse(['message' => 'La solicitud ya está en gestión (' . Requisition::STATUSES[$requisition->status] . "): no se puede {$action}.", 'error' => 'Unprocessable'], 422);
-        }
-
-        return null;
     }
 }

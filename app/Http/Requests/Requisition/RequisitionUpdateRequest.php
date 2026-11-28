@@ -48,10 +48,10 @@ class RequisitionUpdateRequest extends RequisitionStoreRequest
                 return;
             }
 
-            if ((int) $requisition->user_id !== (int) $this->user()->id) {
+            if ((int) $requisition->user_created?->id !== (int) $this->user()->id) {
                 $validator->errors()->add('id', 'Solo quien creó la solicitud puede editarla.');
-            } elseif ($requisition->status !== 'pending') {
-                $validator->errors()->add('id', 'La solicitud ya está en gestión (' . Requisition::STATUSES[$requisition->status] . '): no se puede editar.');
+            } elseif ($requisition->status !== Requisition::PENDING) {
+                $validator->errors()->add('id', "La solicitud ya está en gestión ({$requisition->status}): no se puede editar.");
             }
         }];
     }

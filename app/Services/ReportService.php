@@ -13,12 +13,47 @@ use Illuminate\Database\Eloquent\Builder;
  */
 class ReportService
 {
-    /** Campos configurados del reporte, por data_key. */
-    public function configuredFields(Report $report): array
+    /** Tipo de campo del formulario => tipo de columna del reporte. */
+    private const CONTEXT_TYPES = ['date' => 'date', 'datetime' => 'datetime', 'boolean' => 'boolean', 'file' => 'file', 'selectdinamic' => 'relation'];
+
+    /**
+     * Registro del contexto (como en Kanri): un reporte con settings.context exige elegirlo (ej. el tipo de solicitud)
+     * y de él salen columnas extra (settings.form del tipo) cuyos valores se leen de cada fila (data).
+     */
+    public function context(Report $report, $contextId)
+    {
+        $context = $report->settings->context ?? null;
+
+        return $context && $contextId ? $context->model::find($contextId) : null;
+    }
+
+    /** Grupos de campos del reporte: los configurados más, si hay contexto elegido, los de su formulario. */
+    public function groups(Report $report, $contextId = null): array
+    {
+        $groups = json_decode(json_encode($report->settings->fields ?? []), true);
+        $record = $this->context($report, $contextId);
+
+        if ($record) {
+            $config = $report->settings->context;
+            $groups[] = [
+                'name' => $record->name,
+                'fields' => collect(data_get($record, $config->source, []))->map(fn ($field) => [
+                    'label' => $field['label'],
+                    'data_key' => $config->values . '.' . $field['field'],
+                    'type' => self::CONTEXT_TYPES[$field['type']] ?? 'text',
+                ])->values()->all(),
+            ];
+        }
+
+        return $groups;
+    }
+
+    /** Campos configurados del reporte, por data_key (con los del contexto si se eligió). */
+    public function configuredFields(Report $report, $contextId = null): array
     {
         $fields = [];
 
-        foreach ($report->settings->fields ?? [] as $group) {
+        foreach (json_decode(json_encode($this->groups($report, $contextId))) as $group) {
             foreach ($group->fields ?? [] as $field) {
                 $fields[$field->data_key] = [
                     'label' => $field->label,
@@ -44,9 +79,9 @@ class ReportService
      * @param array<string, mixed> $filters clave de filtro => valores
      * @return array{columns: array<int, array{data_key: string, label: string}>, rows: array<int, array<string, mixed>>}
      */
-    public function run(Report $report, array $fields, array $filters = [], bool $pivot = false): array
+    public function run(Report $report, array $fields, array $filters = [], bool $pivot = false, $contextId = null): array
     {
-        $configured = $this->configuredFields($report);
+        $configured = $this->configuredFields($report, $contextId);
         $pivotConfig = $pivot ? ($report->settings->pivot ?? null) : null;
         if ($pivotConfig) {
             // La talla y la cantidad se usan siempre para armar la curva; las demás columnas son las que eligió el usuario
@@ -61,6 +96,11 @@ class ReportService
 
         $query = $model::query();
 
+        // Solo las filas del contexto elegido (ej. las solicitudes del tipo)
+        if ($context = $report->settings->context ?? null) {
+            $query->where($context->key, $contextId);
+        }
+
         foreach ($report->settings->base_filters ?? [] as $column => $config) {
             $query->where($column, data_get($config, 'operator', '='), data_get($config, 'value'));
         }
@@ -73,8 +113,10 @@ class ReportService
             $this->applyFilter($query, $available[$key]['data_key'], $values, $available[$key]['type'] ?? 'select');
         }
 
-        // Relaciones necesarias: todo lo que está antes del último punto de cada campo elegido
+        // Relaciones necesarias: todo lo que está antes del último punto de cada campo elegido (no los valores del contexto)
+        $values = isset($context) ? $context->values . '.' : null;
         $with = collect($fields)
+            ->reject(fn ($key) => $values && str_starts_with($key, $values))
             ->map(fn ($key) => str_contains($key, '.') ? substr($key, 0, strrpos($key, '.')) : null)
             ->filter()
             ->unique()
@@ -83,7 +125,7 @@ class ReportService
 
         $columns = collect($fields)
             ->filter(fn ($key) => isset($configured[$key]))
-            ->map(fn ($key) => ['data_key' => $key, 'label' => $configured[$key]['label']])
+            ->map(fn ($key) => ['data_key' => $key, 'label' => $configured[$key]['label'], 'type' => $configured[$key]['type']])
             ->values();
 
         $rows = $query->with($with)->limit(5000)->get()->map(function ($row) use ($columns, $configured) {
@@ -191,7 +233,12 @@ class ReportService
             'date' => Carbon::parse($value)->format('Y-m-d'),
             'datetime' => Carbon::parse($value)->format('Y-m-d H:i'),
             'money' => (float) $value,
-            default => is_scalar($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE),
+            'boolean' => $value ? 'Sí' : 'No',
+            // Archivos: nombre y enlace de cada uno (en pantalla se ven con el ojito; en Excel van los enlaces)
+            'file' => collect($value)->map(fn ($file) => ['name' => $file['name'] ?? '', 'url' => $file['url'] ?? ''])->values()->all(),
+            // Select dinámico: { id, name } o una lista de ellos
+            'relation' => isset($value['name']) ? $value['name'] : collect($value)->pluck('name')->implode(', '),
+            default => is_scalar($value) ? $value : (array_is_list((array) $value) ? implode(', ', (array) $value) : json_encode($value, JSON_UNESCAPED_UNICODE)),
         };
     }
 }

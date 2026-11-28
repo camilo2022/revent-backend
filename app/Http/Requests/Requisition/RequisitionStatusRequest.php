@@ -6,6 +6,7 @@ use App\Models\Requisition;
 use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /** Cambiar el estado de una solicitud (gestión de otra persona): solo a los estados permitidos desde el actual; rechazar exige el motivo. */
@@ -31,8 +32,8 @@ class RequisitionStatusRequest extends FormRequest
     {
         return [
             'id' => ['required', 'exists:requisitions,id,deleted_at,NULL'],
-            'status' => ['required', 'string', 'in:' . implode(',', array_keys(Requisition::STATUSES))],
-            'status_observation' => ['nullable', 'string', 'max:1000', 'required_if:status,rejected'],
+            'status' => ['required', 'string', Rule::in(Requisition::statuses())],
+            'status_observation' => ['nullable', 'string', 'max:1000', Rule::requiredIf($this->input('status') === Requisition::REJECTED)],
         ];
     }
 
@@ -47,12 +48,19 @@ class RequisitionStatusRequest extends FormRequest
         return [function (Validator $validator) {
             $requisition = $this->requisition();
 
-            if (!$requisition || $validator->errors()->hasAny(['id', 'status'])) {
+            if ($validator->errors()->hasAny(['id', 'status'])) {
+                return;
+            }
+
+            // Una ajena sin «ver todas» se trata como inexistente
+            if (!$requisition) {
+                $validator->errors()->add('id', 'No hay ningún registro.');
+
                 return;
             }
 
             // Quien crea una solicitud no la gestiona: la gestiona otra persona
-            if ((int) $requisition->user_id === (int) $this->user()->id) {
+            if ((int) $requisition->user_created?->id === (int) $this->user()->id) {
                 $validator->errors()->add('status', 'No puedes gestionar una solicitud que creaste tú.');
 
                 return;
@@ -61,9 +69,7 @@ class RequisitionStatusRequest extends FormRequest
             $allowed = Requisition::TRANSITIONS[$requisition->status] ?? [];
 
             if (!in_array($this->input('status'), $allowed, true)) {
-                $from = Requisition::STATUSES[$requisition->status];
-                $to = array_map(fn ($status) => Requisition::STATUSES[$status], $allowed);
-                $validator->errors()->add('status', "Desde «{$from}» solo se puede pasar a: " . ($to ? implode(', ', $to) : 'ningún estado') . '.');
+                $validator->errors()->add('status', "Desde «{$requisition->status}» solo se puede pasar a: " . ($allowed ? implode(', ', $allowed) : 'ningún estado') . '.');
             }
         }];
     }
@@ -72,7 +78,7 @@ class RequisitionStatusRequest extends FormRequest
     {
         return [
             'required' => 'El campo es requerido.',
-            'required_if' => 'Escribe el motivo del rechazo.',
+            'status_observation.required' => 'Escribe el motivo del rechazo.',
             'string' => 'El campo debe ser texto.',
             'max' => 'El campo permite máximo :max caracteres.',
             'in' => 'El valor no es válido. Permitidos: :values.',

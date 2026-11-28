@@ -27,6 +27,8 @@ class ReportFindRequest extends FormRequest
     {
         return [
             'id' => ['required', 'integer', 'exists:subitems,id,item_id,' . Report::ITEM_ID . ',deleted_at,NULL'],
+            // Contexto elegido (ej. tipo de solicitud): agrega sus campos como columnas
+            'context' => ['nullable', 'integer'],
         ];
     }
 
@@ -41,7 +43,7 @@ class ReportFindRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['id' => 'Identificador del reporte'];
+        return ['id' => 'Identificador del reporte', 'context' => 'Contexto'];
     }
 
     protected function prepareForValidation()
