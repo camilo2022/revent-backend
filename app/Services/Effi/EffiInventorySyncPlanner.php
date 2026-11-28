@@ -445,7 +445,7 @@ class EffiInventorySyncPlanner
 
     private function stockOf(array $article): float
     {
-        foreach ($article['stock_bodegas'] ?? [] as $stock) {
+        foreach ($article['lista_stock_bodegas'] ?? [] as $stock) {
             if ((int) $stock['sucursal'] === (int) config('effi.sucursal') && (int) $stock['bodega'] === (int) config('effi.bodega')) {
                 return (float) $stock['stock'];
             }

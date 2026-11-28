@@ -17,7 +17,7 @@ class EffiSyncTest extends TestCase
         return $extra + [
             'id' => (string) $id, 'referencia' => $reference, 'descripcion' => $name, 'gestion_stock' => (string) $control,
             'categoria' => '1', 'precios_venta' => 'Tarifa normal: 50000.0000; Tarifa Shopify: 60000.0000',
-            'stock_bodegas' => [['sucursal' => '1', 'bodega' => '1', 'stock' => (string) $stock]],
+            'lista_stock_bodegas' => [['sucursal' => '1', 'bodega' => '1', 'stock' => (string) $stock]],
         ];
     }
 

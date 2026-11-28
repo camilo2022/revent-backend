@@ -148,7 +148,7 @@ class EffiWebInventoryComparator
 
     private function effiStock(array $article, int $sucursal, int $bodega): float
     {
-        foreach ($article['stock_bodegas'] ?? [] as $stock) {
+        foreach ($article['lista_stock_bodegas'] ?? [] as $stock) {
             if ((int) $stock['sucursal'] === $sucursal && (int) $stock['bodega'] === $bodega) {
                 return (float) $stock['stock'];
             }
