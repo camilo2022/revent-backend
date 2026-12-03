@@ -41,7 +41,11 @@ class SyncUnicoSiigoJob implements ShouldQueue
             $token_siigo = $this->auth_siigo();
             $token_unico = $this->auth_unico();
 
-            $invoices = $this->invoices_siigo($token_siigo, $token_unico, $this->params);
+            // Facturas y notas crédito (devoluciones, enviadas en negativo) con los mismos filtros
+            $invoices = array_merge(
+                $this->invoices_siigo($token_siigo, $token_unico, $this->params),
+                $this->invoices_siigo($token_siigo, $token_unico, $this->params, true)
+            );
 
             $grouped = collect($invoices)
                 ->groupBy('mall_id')
@@ -105,7 +109,7 @@ class SyncUnicoSiigoJob implements ShouldQueue
         return app(SiigoClient::class)->token();
     }
 
-    private function invoices_siigo(string $token_siigo, string $token_unico, array $filters = []): array
+    private function invoices_siigo(string $token_siigo, string $token_unico, array $filters = [], bool $credit_notes = false): array
     {
         $allowedFilters = [
             'created_start',
@@ -128,7 +132,7 @@ class SyncUnicoSiigoJob implements ShouldQueue
         );
 
         $siigo = app(SiigoClient::class);
-        $url = config('siigo.endpoints.api.invoices') . '?' . http_build_query($queryParams);
+        $url = config('siigo.endpoints.api.' . ($credit_notes ? 'credit_notes' : 'invoices')) . '?' . http_build_query($queryParams);
 
         $allPurchases = [];
 
@@ -141,12 +145,12 @@ class SyncUnicoSiigoJob implements ShouldQueue
             }
 
             if (! $response->successful()) {
-                throw new Exception('Error consultando facturas: ' . $response->body());
+                throw new Exception('Error consultando ' . ($credit_notes ? 'notas crédito' : 'facturas') . ': ' . $response->body());
             }
 
             $data = $response->json();
 
-            $processedInvoices = $this->process_invoices($data['results']);
+            $processedInvoices = $this->process_invoices($data['results'], $credit_notes);
 
             if (!empty($processedInvoices)) {
                 $this->purchases_unico($token_unico, $processedInvoices);
@@ -163,8 +167,9 @@ class SyncUnicoSiigoJob implements ShouldQueue
         return $allPurchases;
     }
 
-    private function process_invoices(array $invoices): array
+    private function process_invoices(array $invoices, bool $credit_note = false): array
     {
+        $sign = $credit_note ? -1 : 1;
         $valid_documents = $this->valid_documents($invoices);
 
         $malls = [
@@ -210,8 +215,6 @@ class SyncUnicoSiigoJob implements ShouldQueue
                     $size = $parts[$count - 1] ?? '#N/A';
                 }
 
-                if (in_array($item['code'], config('siigo.invoices.excluded_product_codes'))) continue;
-
                 $result[] = [
                     'document_number' => in_array($invoice['customer']['identification'] ?? null, $valid_documents)
                         ? $invoice['customer']['identification']
@@ -222,13 +225,13 @@ class SyncUnicoSiigoJob implements ShouldQueue
                     'purchase_date' => Carbon::parse($invoice['date'])->format('d/m/Y'),
                     'purchase_number' => $invoice['name'],
                     'purchase_discount' => null,
-                    'purchase_taxes' => collect($item['taxes'] ?? [])->sum('value'),
-                    'purchase_subtotal' => ($item['price'] ?? 0) * ($item['quantity'] ?? 0),
-                    'purchase_total' => $item['total'] ?? 0,
+                    'purchase_taxes' => $sign * collect($item['taxes'] ?? [])->sum('value'),
+                    'purchase_subtotal' => $sign * ($item['price'] ?? 0) * ($item['quantity'] ?? 0),
+                    'purchase_total' => $sign * ($item['total'] ?? 0),
                     'purchase_channel_id' => 1,
                     'name' => $name,
                     'category' => $category,
-                    'quantity' => $item['quantity'] ?? null,
+                    'quantity' => isset($item['quantity']) ? $sign * $item['quantity'] : null,
                     'price' => $item['price'] ?? null,
                     'discount' => null,
                     'sku' => $item['code'] ?? null,
