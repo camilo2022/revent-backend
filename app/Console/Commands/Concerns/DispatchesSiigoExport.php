@@ -23,10 +23,14 @@ abstract class DispatchesSiigoExport extends Command
         return config('siigo.mail.exports');
     }
 
-    /** Filtros del job: por defecto, el mes en curso. */
+    /** Filtros del job: por defecto, el mes en curso; el día 1 (aún sin ventas del mes), el mes anterior completo. */
     protected function filters(): array
     {
         $date = Carbon::now();
+
+        if ($date->day === 1) {
+            $date = $date->copy()->subMonthNoOverflow();
+        }
 
         // Del primer día del mes a las 00:00:00 hasta el último a las 23:59:59
         return [
