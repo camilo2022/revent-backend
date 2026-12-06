@@ -26,6 +26,8 @@ use App\Http\Controllers\Api\FileTypeController;
 use App\Http\Controllers\Api\GenderController;
 use App\Http\Controllers\Api\HealthEntityController;
 use App\Http\Controllers\Api\ModuleController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\NotificationTypeController;
 use App\Http\Controllers\Api\PensionFundController;
 use App\Http\Controllers\Api\PermissionController;
 use App\Http\Controllers\Api\PersonController;
@@ -94,7 +96,7 @@ Route::prefix('/auth')->controller(AuthController::class)->group(function () {
 
 Route::prefix('/authorization')->group(function () {
     Route::prefix('/roles')->controller(RoleController::class)->group(function () {
-        Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:authorization.roles.all|navegation.modules.submodules.store|navegation.modules.submodules.update|users.authorization.assign|users.authorization.remove|authorization.roles.permissions.store|authorization.roles.permissions.update|organizational_structure.areas.positions.authorization.assign|organizational_structure.areas.positions.authorization.remove']);
+        Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:authorization.roles.all|notification_types.store|notification_types.update|navegation.modules.submodules.store|navegation.modules.submodules.update|users.authorization.assign|users.authorization.remove|authorization.roles.permissions.store|authorization.roles.permissions.update|organizational_structure.areas.positions.authorization.assign|organizational_structure.areas.positions.authorization.remove']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:authorization.roles.find']);
         Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:authorization.roles.store']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:authorization.roles.update']);
@@ -234,7 +236,7 @@ Route::prefix('/navegation')->group(function () {
 
 Route::prefix('/organizational_structure')->group(function () {
     Route::prefix('/areas')->controller(AreaController::class)->group(function () {
-        Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:organizational_structure.areas.all|employees.store|employees.update']);
+        Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:organizational_structure.areas.all|employees.store|employees.update|notification_types.store|notification_types.update']);
         Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:organizational_structure.areas.find']);
         Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:organizational_structure.areas.store']);
         Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:organizational_structure.areas.update']);
@@ -285,7 +287,7 @@ Route::prefix('/risk_managers')->controller(RiskManagerController::class)->group
 });
 
 Route::prefix('/users')->controller(UserController::class)->group(function () {
-    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:users.all']);
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:users.all|notification_types.store|notification_types.update']);
     Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:users.find']);
     Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:users.store']);
     Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:users.update']);
@@ -345,6 +347,23 @@ Route::prefix('/requisitions')->controller(RequisitionController::class)->group(
     Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum', 'can:requisitions.delete']);
     Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:requisitions.restore']);
 });
+// Alertas de notificación (como en Kanri): se crean sobre un evento y un disparador; quien las configura lista roles, áreas y usuarios como destinatarios.
+Route::prefix('/notification_types')->controller(NotificationTypeController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:notification_types.all']);
+    Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:notification_types.find|notification_types.update']);
+    Route::post('/store', 'store')->middleware(['auth:sanctum', 'can:notification_types.store']);
+    Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:notification_types.update']);
+    Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum', 'can:notification_types.delete']);
+    Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:notification_types.restore']);
+});
+
+// Notificaciones del usuario autenticado (la campana): cada quien ve y marca solo las suyas, sin permiso especial.
+Route::prefix('/notifications')->controller(NotificationController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum']);
+    Route::put('/update_all', 'update_all')->middleware(['auth:sanctum']);
+    Route::put('/update/{id}', 'update')->middleware(['auth:sanctum']);
+});
+
 Route::prefix('/sizes')->controller(SizeController::class)->group(function () {
     Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sizes.all']);
     Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:sizes.find']);
@@ -556,6 +575,7 @@ foreach ([
     'subcategories' => Subcategory::class, 'suppliers' => Supplier::class, 'stores' => Store::class, 'products' => Product::class,
     'technical_sheets' => TechnicalSheet::class, 'production_orders' => ProductionOrder::class,
     'request_types' => \App\Models\RequestType::class, 'requisitions' => \App\Models\Requisition::class,
+    'notification_types' => \App\Models\NotificationType::class,
 ] as $prefix => $model) {
     Route::get("/{$prefix}/audits/{id}", [AuditController::class, 'record'])
         ->defaults('model', $model)

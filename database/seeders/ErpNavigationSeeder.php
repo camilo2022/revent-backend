@@ -35,6 +35,7 @@ class ErpNavigationSeeder extends Seeder
                 ['Usuarios', '/users', 'users', 'users.all'],
                 ['Roles', '/roles', 'roles', 'authorization.roles.all'],
                 ['Módulos', '/modules', 'modules', 'navegation.modules.all'],
+                ['Notificaciones', '/notification_types', 'notification_types', 'notification_types.all'],
             ]],
             'Administración' => ['administration', [
                 ['Personas', '/people', 'people', 'people.all'],

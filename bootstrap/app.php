@@ -11,6 +11,8 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__ . '/../routes/console.php',
         health: '/up',
     )
+    // Canales privados de las notificaciones (listos para Reverb); la autorización queda en /api/broadcasting/auth
+    ->withBroadcasting(__DIR__ . '/../routes/channels.php', ['prefix' => 'api', 'middleware' => ['api', 'auth:sanctum']])
     ->withMiddleware(function ($middleware) {
         $middleware->alias([
             'can' => \App\Http\Middleware\SpatieCheckRoleAndPermission::class,

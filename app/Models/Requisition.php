@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Observers\NotificationObserver;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +16,9 @@ use OwenIt\Auditing\Models\Audit;
 /**
  * Solicitud de cualquier tipo. Lo común (tipo, fecha, estado, observación) va en columnas y quien la crea sale de la auditoría; lo que cambia
  * según el tipo va en data (respuestas) con la copia de los campos del tipo en fields.
+ * Genera eventos de notificación (creación y cambio de estado) con el observer genérico de notificaciones.
  */
+#[ObservedBy([NotificationObserver::class])]
 class Requisition extends Model implements Auditable
 {
     use Auditing, SoftDeletes;

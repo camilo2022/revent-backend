@@ -67,6 +67,18 @@ class ErpPermissionsSeeder extends Seeder
                 ],
             ],
             [
+                // Las notificaciones de cada quien (la campana) no piden permiso; esto es configurar las alertas
+                'role' => ['name' => 'notification_types', 'title' => 'Tipos de notificación', 'description' => 'Configuración de las alertas de notificación: disparador, mensaje y destinatarios.'],
+                'permissions' => [
+                    ['name' => 'notification_types.all', 'title' => 'Listar tipos de notificación', 'description' => 'Permite listar las alertas de notificación.'],
+                    ['name' => 'notification_types.find', 'title' => 'Consultar tipo de notificación', 'description' => 'Permite consultar una alerta de notificación.'],
+                    ['name' => 'notification_types.store', 'title' => 'Crear alerta de notificación', 'description' => 'Permite crear alertas de notificación dentro de un evento.'],
+                    ['name' => 'notification_types.update', 'title' => 'Actualizar tipo de notificación', 'description' => 'Permite configurar el ícono, el color, el mensaje y los destinatarios de una alerta.'],
+                    ['name' => 'notification_types.delete', 'title' => 'Inactivar tipo de notificación', 'description' => 'Permite inactivar alertas de notificación.'],
+                    ['name' => 'notification_types.restore', 'title' => 'Restaurar tipo de notificación', 'description' => 'Permite reactivar alertas de notificación.'],
+                ],
+            ],
+            [
                 'role' => ['name' => 'collections', 'title' => 'Colecciones', 'description' => 'Gestión de colecciones.'],
                 'permissions' => [
                     ['name' => 'collections.all', 'title' => 'Listar colecciones', 'description' => 'Permite listar colecciones.'],

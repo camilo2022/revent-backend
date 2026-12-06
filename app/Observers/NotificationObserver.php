@@ -1,0 +1,35 @@
+<?php
+
+namespace App\Observers;
+
+use App\Services\NotificationRecorder;
+use Illuminate\Database\Eloquent\Model;
+
+/**
+ * Un solo observer genérico para las notificaciones (como en Kanri): cada modelo que genera eventos se registra en el
+ * AppServiceProvider y aquí solo se toma la foto del cambio.
+ */
+class NotificationObserver
+{
+    public function __construct(protected NotificationRecorder $notification_recorder) {}
+
+    public function created(Model $model): void
+    {
+        $this->notification_recorder->record($model, 'created');
+    }
+
+    public function updated(Model $model): void
+    {
+        $this->notification_recorder->record($model, 'updated');
+    }
+
+    public function deleted(Model $model): void
+    {
+        $this->notification_recorder->record($model, 'deleted');
+    }
+
+    public function restored(Model $model): void
+    {
+        $this->notification_recorder->record($model, 'restored');
+    }
+}

@@ -16,6 +16,7 @@ class DatabaseSeeder extends Seeder
             ErpPermissionsSeeder::class,
             ItemsAndSubitemsSeeder::class,
             ErpItemsSeeder::class,
+            NotificationsSeeder::class,
             LocationsSeeder::class,
             UserSeeder::class,
             ErpNavigationSeeder::class,
