@@ -6,6 +6,7 @@ use App\Exports\MasiveTransferSiigoMultiSheetExport;
 use App\Mail\MasiveTransferSiigoMail;
 use App\Models\Store;
 use App\Models\User;
+use App\Services\Effi\EffiAutoSync;
 use App\Services\Siigo\SiigoClient;
 use App\Services\Siigo\SiigoLinks;
 use App\Services\Siigo\SiigoRetryPolicy;
@@ -126,15 +127,18 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
                 $traslados[] = $traslado;
                 $this->traslados_generados[] = $traslado;
 
-                $this->notificar_bodega($traslado['data']['bodega_salida_data'], $traslado, self::VISTA_SALIDA);
-                $this->notificar_bodega($traslado['data']['bodega_ingreso_data'], $traslado, self::VISTA_ENTRADA, adjuntar_excel: true);
-
                 // Siigo marca como duplicado dos creaciones seguidas: se espera antes del siguiente traslado.
                 app(SiigoRetryPolicy::class)->pauseBetweenDocuments();
             }
         }
 
+        // Primero el correo de quien subió el archivo: un fallo del SMTP en los avisos a las bodegas no lo debe dejar sin respuesta
         $this->notificar_resultado($traslados, $errors);
+
+        foreach ($traslados as $traslado) {
+            $this->notificar_bodega($traslado['data']['bodega_salida_data'], $traslado, self::VISTA_SALIDA);
+            $this->notificar_bodega($traslado['data']['bodega_ingreso_data'], $traslado, self::VISTA_ENTRADA, adjuntar_excel: true);
+        }
 
         // Si alguna nota tocó la bodega WEB, se sincroniza con Effi (o se avisa por correo que hay que hacerlo manual)
         app(EffiAutoSync::class)->afterTransfers($traslados);
@@ -161,9 +165,16 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             'error' => $exception->getMessage(),
         ]);
 
-        $this->notificar_resultado([], [
-            $this->error_general('ERROR DESCONOCIDO', 'Ocurrió un error inesperado procesando el traslado masivo: ' . $exception->getMessage()),
-        ]);
+        try {
+            $this->notificar_resultado([], [
+                $this->error_general('ERROR DESCONOCIDO', 'Ocurrió un error inesperado procesando el traslado masivo: ' . $exception->getMessage()),
+            ]);
+        } catch (\Throwable $mailException) {
+            Log::error('ImportMasiveTransferSiigoJob: no se pudo avisar el error por correo', [
+                'email' => $this->email,
+                'error' => $mailException->getMessage(),
+            ]);
+        }
     }
 
     /* -----------------------------------------------------------------
@@ -188,12 +199,20 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             return;
         }
 
-        Mail::to($emails)->send(new MasiveTransferSiigoMail(
-            traslados: [$traslado],
-            template_view: $vista,
-            adjuntar_pdf: true,
-            adjuntar_excel: $adjuntar_excel,
-        ));
+        // Un aviso que falla (SMTP, límite de envío) no debe tumbar el job ni los avisos de los demás traslados
+        try {
+            Mail::to($emails)->send(new MasiveTransferSiigoMail(
+                traslados: [$traslado],
+                template_view: $vista,
+                adjuntar_pdf: true,
+                adjuntar_excel: $adjuntar_excel,
+            ));
+        } catch (\Throwable $e) {
+            Log::error('ImportMasiveTransferSiigoJob: no se pudo avisar a la bodega', [
+                'emails' => $emails,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /* -----------------------------------------------------------------
