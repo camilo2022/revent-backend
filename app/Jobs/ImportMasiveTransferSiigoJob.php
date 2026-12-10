@@ -123,6 +123,9 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
     /** Traslados creados en esta ejecución; sus archivos temporales se borran siempre al terminar. */
     private array $traslados_generados = [];
 
+    /** true tras el primer aviso a bodega que falla: el resto de avisos de la ejecución se omite. */
+    private bool $avisos_bodega_fallaron = false;
+
     public function handle(): void
     {
         try {
@@ -234,21 +237,31 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
      | Notificaciones
      | ----------------------------------------------------------------- */
 
+    /** Si el correo falla (SMTP caído), solo se registra: los traslados ya están creados en Siigo y el job debe seguir. */
     private function notificar_resultado(array $traslados, array $errors): void
     {
-        Mail::to([$this->email])->send(new MasiveTransferSiigoMail(
-            traslados: $traslados,
-            errors: $errors,
-            adjuntar_pdf: true,
-            adjuntar_excel: true,
-        ));
+        try {
+            Mail::to([$this->email])->send(new MasiveTransferSiigoMail(
+                traslados: $traslados,
+                errors: $errors,
+                adjuntar_pdf: true,
+                adjuntar_excel: true,
+            ));
+        } catch (\Throwable $e) {
+            Log::error('ImportMasiveTransferSiigoJob: no se pudo enviar el correo de resultado', [
+                'email' => $this->email,
+                'traslados' => count($traslados),
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     private function notificar_bodega(?array $bodega, array $traslado, string $vista, bool $adjuntar_excel = false): void
     {
         $emails = $bodega['emails'] ?? [];
 
-        if (empty($emails)) {
+        // Con el SMTP caído cada intento espera su timeout: tras el primer fallo se omiten los demás avisos a bodegas
+        if (empty($emails) || $this->avisos_bodega_fallaron) {
             return;
         }
 
@@ -261,7 +274,9 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
                 adjuntar_excel: $adjuntar_excel,
             ));
         } catch (\Throwable $e) {
-            Log::error('ImportMasiveTransferSiigoJob: no se pudo avisar a la bodega', [
+            $this->avisos_bodega_fallaron = true;
+
+            Log::error('ImportMasiveTransferSiigoJob: no se pudo avisar a la bodega; se omiten los demás avisos de esta ejecución', [
                 'emails' => $emails,
                 'error' => $e->getMessage(),
             ]);
