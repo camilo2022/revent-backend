@@ -10,6 +10,7 @@ use App\Services\Siigo\SiigoCatalogService;
 use App\Services\Siigo\SiigoClient;
 use App\Services\Siigo\SiigoInventoryReportService;
 use App\Services\Siigo\SiigoReportService;
+use App\Services\Siigo\SiigoRetryPolicy;
 use App\Services\SiigoProductsCache;
 use Carbon\Carbon;
 use Illuminate\Http\Client\Pool;
