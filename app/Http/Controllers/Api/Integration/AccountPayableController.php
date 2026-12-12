@@ -20,6 +20,7 @@ use App\Http\Resources\Api\Integration\AccountPayable\ProviderCollection;
 use App\Http\Resources\Api\Integration\AccountPayable\ProviderDocumentCollection;
 use App\Http\Resources\Api\Integration\AccountPayable\VoucherResource;
 use App\Http\Resources\Api\Integration\AccountPayable\WeeklyPaymentsResource;
+use App\Services\Siigo\AccountPayable\AccountPayableCopyService;
 use App\Services\Siigo\AccountPayable\AccountPayableException;
 use App\Services\Siigo\AccountPayable\SiigoAccountPayableService;
 use App\Traits\ApiFailure;
@@ -27,24 +28,31 @@ use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Cuentas por pagar (Siigo). Cada ruta hace una sola acción y tiene su propio permiso, así se puede dar solo la
  * consulta sin dar los pagos, anticipos ni conciliaciones. La lógica es la de SiigoAccountPayableService (la misma
  * que usa Integration\AccountPayableSiigoController); aquí solo se valida, se autoriza y se da forma a la respuesta.
+ * Si Siigo falla, las consultas salen de la última copia y la respuesta trae además data.saved_at.
  */
 class AccountPayableController extends Controller
 {
     use ApiMessage, ApiResponser, ApiFailure;
 
-    public function __construct(private SiigoAccountPayableService $accountPayable)
+    public function __construct(
+        private SiigoAccountPayableService $accountPayable,
+        private AccountPayableCopyService $queries
+    )
     {
     }
 
     public function settings(SettingsRequest $request)
     {
         try {
-            return $this->successResponse(new AccountPayableSettingsResource($this->accountPayable->screenData()), $this->getMessage('Success'), 200);
+            $settings = $this->queries->screenData();
+
+            return $this->successResponse($this->queryData(new AccountPayableSettingsResource($settings['data']), $settings), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -54,7 +62,9 @@ class AccountPayableController extends Controller
     public function providers(ProvidersRequest $request)
     {
         try {
-            return $this->successResponse(new ProviderCollection($this->accountPayable->providers(false)), $this->getMessage('Success'), 200);
+            $providers = $this->queries->providers(false);
+
+            return $this->successResponse($this->queryData(new ProviderCollection($providers['data']), $providers), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -64,7 +74,9 @@ class AccountPayableController extends Controller
     public function providersSync(ProvidersSyncRequest $request)
     {
         try {
-            return $this->successResponse(new ProviderCollection($this->accountPayable->providers(true)), $this->getMessage('Success'), 200);
+            $providers = $this->queries->providers(true);
+
+            return $this->successResponse($this->queryData(new ProviderCollection($providers['data']), $providers), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -73,13 +85,13 @@ class AccountPayableController extends Controller
     public function documents(DocumentsRequest $request, int $accountId)
     {
         try {
-            $documents = $this->accountPayable->providerDocuments(
+            $documents = $this->queries->providerDocuments(
                 $request->input('MsThirdPartyID'),
                 $accountId,
                 $request->boolean('all_data')
             );
 
-            return $this->successResponse(new ProviderDocumentCollection($documents), $this->getMessage('Success'), 200);
+            return $this->successResponse($this->queryData(new ProviderDocumentCollection($documents['data']), $documents), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -88,7 +100,9 @@ class AccountPayableController extends Controller
     public function payments(PaymentsRequest $request, int $accountId)
     {
         try {
-            return $this->successResponse(new PaymentsByMonthCollection($this->accountPayable->paymentsByMonth($accountId)), $this->getMessage('Success'), 200);
+            $payments = $this->queries->paymentsByMonth($accountId);
+
+            return $this->successResponse($this->queryData(new PaymentsByMonthCollection($payments['data']), $payments), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -111,13 +125,9 @@ class AccountPayableController extends Controller
                 ? Carbon::createFromFormat('Y-m-d', $request->input('date_to'))->endOfDay()
                 : Carbon::now();
 
-            $weekly = [
-                'desde' => $from->format('Y-m-d'),
-                'hasta' => $to->format('Y-m-d'),
-                'weeks' => $this->accountPayable->weeklyPayments($from, $to),
-            ];
+            $weekly = $this->queries->weeklyPayments($from, $to);
 
-            return $this->successResponse(new WeeklyPaymentsResource($weekly), $this->getMessage('Success'), 200);
+            return $this->successResponse($this->queryData(new WeeklyPaymentsResource($weekly['data']), $weekly), $this->getMessage('Success'), 200);
         } catch (\Throwable $e) {
             return $this->failure($e);
         }
@@ -183,6 +193,12 @@ class AccountPayableController extends Controller
         }
     }
 
+    /** Agrega saved_at solo cuando la información viene de la copia. */
+    private function queryData(JsonResource $resource, array $result): array
+    {
+        return $resource->resolve() + ($result['saved_at'] ? ['saved_at' => $result['saved_at']] : []);
+    }
+
     /** Campos comunes de un recibo de pago o anticipo. */
     private function voucherData(Request $request): array
     {
@@ -200,6 +216,8 @@ class AccountPayableController extends Controller
     private function guard(callable $action): array
     {
         try {
+            $this->queries->ensureOnline();
+
             return $action();
         } catch (AccountPayableException $e) {
             throw new \DomainException($e->getMessage(), 0, $e);

@@ -22,6 +22,12 @@ class SiigoClient
         return $this->auth->token($fresh);
     }
 
+    /** Indica si Siigo responde la autenticación, sin esperar más de $timeout segundos. */
+    public function online(int $timeout = 15): bool
+    {
+        return $this->auth->responds($timeout);
+    }
+
     /** Arma una URL absoluta: host ('api' | 'services' | 'nube' | 'monolith') + ruta. */
     public function url(string $host, string $path = ''): string
     {

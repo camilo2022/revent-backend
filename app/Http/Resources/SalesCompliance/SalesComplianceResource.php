@@ -16,6 +16,7 @@ class SalesComplianceResource extends JsonResource
                 'opens_at' => $this['opens_at'],
                 'updated_at' => $this['updated_at'],
                 'refresh_minutes' => config('siigo.sales_compliance.refresh_minutes'),
+                'next_in' => $this['next_in'], // segundos para la siguiente actualización
                 'has_budget' => $this['has_budget'],
                 'cuts' => $this['cuts'],
                 'color_ranges' => $this['color_ranges'],

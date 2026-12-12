@@ -109,7 +109,7 @@ class SiigoSalesCacheService
     /* ----------------------------------------------------------------- Un día (tablero) */
 
     /**
-     * Movimientos de un día. Hoy se vuelve a consultar cada pocos minutos, con una sola consulta a la vez
+     * Movimientos de un día. Hoy se vuelve a consultar cada cinco minutos en punto, con una sola consulta a la vez
      * aunque haya muchas personas mirando; los días anteriores quedan guardados.
      *
      * @return array{updated_at:string,movements:array}
@@ -163,7 +163,19 @@ class SiigoSalesCacheService
         return Carbon::parse($data['updated_at'])->gt(Carbon::parse($date)->endOfDay());
     }
 
-    /** Lo guardado del día, si todavía sirve: un día cerrado siempre; el de hoy, solo unos minutos. */
+    /** Las ventas de hoy se renuevan en minutos exactos del reloj (4:00, 4:05, 4:10…), sin importar cuándo se consultaron. */
+    private function refreshSlot(): Carbon
+    {
+        return now()->floorMinutes(config('siigo.sales_compliance.refresh_minutes'));
+    }
+
+    /** Segundos que faltan para el siguiente minuto de actualización (uno de más, para no llegar antes de la hora). */
+    public function secondsToRefresh(): int
+    {
+        return (int) ceil(now()->diffInSeconds($this->refreshSlot()->addMinutes(config('siigo.sales_compliance.refresh_minutes')), true)) + 1;
+    }
+
+    /** Lo guardado del día, si todavía sirve: un día cerrado siempre; el de hoy, hasta el siguiente minuto de actualización. */
     private function fresh(string $key, string $date): ?array
     {
         $data = $this->store()->get($key);
@@ -176,7 +188,7 @@ class SiigoSalesCacheService
             return $data;
         }
 
-        return Carbon::parse($data['updated_at'])->gt(now()->subMinutes(config('siigo.sales_compliance.refresh_minutes'))) ? $data : null;
+        return Carbon::parse($data['updated_at'])->gte($this->refreshSlot()) ? $data : null;
     }
 
     /* ----------------------------------------------------------------- Consulta a Siigo */

@@ -222,6 +222,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Copia de cuentas por pagar
+    |--------------------------------------------------------------------------
+    | Un job nocturno la guarda en archivos privados y las pantallas solo la usan cuando Siigo no responde.
+    | path        : carpeta de los archivos (uno por consulta)
+    | queue       : cola propia del job
+    | months      : meses de pagos que se guardan
+    | max_wait    : segundos que se espera cada petición antes de mostrar la copia (solo si hay copia guardada)
+    | auth_wait   : segundos que se espera la autenticación al comprobar si Siigo responde
+    | retry_after : segundos en que no se vuelve a llamar a Siigo después de comprobar que está caído
+    */
+    'account_payable_copy' => [
+        'path' => storage_path('app/private/accounts_payable'),
+        'queue' => 'accounts-payable',
+        'months' => 12,
+        'max_wait' => 120,
+        'auth_wait' => 15,
+        'retry_after' => 45,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Cumplimiento de ventas por tienda
     |--------------------------------------------------------------------------
     | El tablero compara lo facturado en Siigo con el presupuesto del día.

@@ -12,6 +12,7 @@ use App\Http\Requests\Integration\AccountPayable\PaymentsWeeklyRequest;
 use App\Http\Requests\Integration\AccountPayable\ProvidersRequest;
 use App\Http\Requests\Integration\AccountPayable\SendAccessLinkRequest;
 use App\Mail\AccountPayableAccessLinkMail;
+use App\Services\Siigo\AccountPayable\AccountPayableCopyService;
 use App\Services\Siigo\AccountPayable\AccountPayableException;
 use App\Services\Siigo\AccountPayable\SiigoAccountPayableService;
 use Carbon\Carbon;
@@ -22,7 +23,11 @@ class AccountPayableSiigoController extends Controller
 {
     use SendsAccessLink;
 
-    public function __construct(private SiigoAccountPayableService $accountPayable)
+    /** Las consultas van por $queries (Siigo y, si falla, la última copia); los registros, directo a Siigo. */
+    public function __construct(
+        private SiigoAccountPayableService $accountPayable,
+        private AccountPayableCopyService $queries
+    )
     {
     }
 
@@ -47,24 +52,26 @@ class AccountPayableSiigoController extends Controller
 
     public function account_payable()
     {
-        return view('integration.account_payable.index', $this->accountPayable->screenData());
+        $screen = $this->queries->screenData();
+
+        return view('integration.account_payable.index', $screen['data'] + ['saved_at' => $screen['saved_at']]);
     }
 
     public function account_payable_documents(DocumentsRequest $request, int $accountId)
     {
         if ($request->input('type') == 'payment') {
-            return response()->json([
-                'payments' => $this->accountPayable->paymentsByMonth($accountId),
-            ]);
+            $payments = $this->queries->paymentsByMonth($accountId);
+
+            return $this->queryResponse(['payments' => $payments['data']], $payments);
         }
 
-        return response()->json([
-            'documents' => $this->accountPayable->providerDocuments(
-                $request->input('MsThirdPartyID'),
-                $accountId,
-                $request->boolean('all_data')
-            ),
-        ]);
+        $documents = $this->queries->providerDocuments(
+            $request->input('MsThirdPartyID'),
+            $accountId,
+            $request->boolean('all_data')
+        );
+
+        return $this->queryResponse(['documents' => $documents['data']], $documents);
     }
 
     public function accounts_payment(PaymentRequest $request)
@@ -75,6 +82,10 @@ class AccountPayableSiigoController extends Controller
             return response()->json([
                 'message' => 'Debes seleccionar al menos un documento a pagar.',
             ], 422);
+        }
+
+        if ($offline = $this->offlineResponse()) {
+            return $offline;
         }
 
         try {
@@ -93,6 +104,10 @@ class AccountPayableSiigoController extends Controller
 
     public function accounts_advance(AdvanceRequest $request)
     {
+        if ($offline = $this->offlineResponse()) {
+            return $offline;
+        }
+
         $result = $this->accountPayable->registerAdvance(
             json_decode($request->proveedor, true),
             $this->voucherData($request),
@@ -104,6 +119,10 @@ class AccountPayableSiigoController extends Controller
 
     public function accounts_conciliation(ConciliationRequest $request)
     {
+        if ($offline = $this->offlineResponse()) {
+            return $offline;
+        }
+
         $result = $this->accountPayable->registerConciliation(
             json_decode($request->proveedor, true),
             json_decode($request->documentos, true),
@@ -120,9 +139,9 @@ class AccountPayableSiigoController extends Controller
 
     public function accounts_payable_providers(ProvidersRequest $request)
     {
-        return response()->json([
-            'providers' => $this->accountPayable->providers($request->boolean('sync')),
-        ]);
+        $providers = $this->queries->providers($request->boolean('sync'));
+
+        return $this->queryResponse(['providers' => $providers['data']], $providers);
     }
 
     public function account_payable_payments_weekly(PaymentsWeeklyRequest $request)
@@ -141,16 +160,32 @@ class AccountPayableSiigoController extends Controller
             ? Carbon::createFromFormat('Y-m-d', $request->input('date_to'))->endOfDay()
             : Carbon::now();
 
-        return response()->json([
-            'desde' => $from->format('Y-m-d'),
-            'hasta' => $to->format('Y-m-d'),
-            'weeks' => $this->accountPayable->weeklyPayments($from, $to),
-        ]);
+        $weekly = $this->queries->weeklyPayments($from, $to);
+
+        return $this->queryResponse($weekly['data'], $weekly);
     }
 
     public function payment_html(int $acEntryId): string
     {
         return $this->accountPayable->paymentHtml($acEntryId);
+    }
+
+    /** Agrega saved_at solo cuando la información viene de la copia. */
+    private function queryResponse(array $body, array $result): JsonResponse
+    {
+        return response()->json($body + ($result['saved_at'] ? ['saved_at' => $result['saved_at']] : []));
+    }
+
+    /** Respuesta de error si Siigo está caído; null si se puede registrar. */
+    private function offlineResponse(): ?JsonResponse
+    {
+        try {
+            $this->queries->ensureOnline();
+
+            return null;
+        } catch (AccountPayableException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status());
+        }
     }
 
     /** Campos comunes de un recibo de pago o anticipo. */

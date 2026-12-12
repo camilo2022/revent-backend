@@ -77,6 +77,7 @@ class SalesComplianceService
             // Hora de apertura, solo si hoy todavía no han abierto
             'opens_at' => strcmp($clock, $this->opening() . ':00') < 0 ? Carbon::createFromFormat('H:i', $this->opening())->format('g A') : null,
             'updated_at' => $day['updated_at'],
+            'next_in' => $isToday ? $this->sales->secondsToRefresh() : null,
             'has_budget' => $totalBudget !== null,
             'cuts' => array_map(fn ($cut) => ['key' => $cut['key'], 'label' => $cut['label'], 'state' => $cut['state'], 'expected' => $cut['expected']], $cuts),
             'options' => collect($all)->map(fn ($name, $id) => ['id' => $id, 'label' => SiigoSalesWarehousesService::label($id, $name)])->values()->all(),

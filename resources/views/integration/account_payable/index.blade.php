@@ -1143,6 +1143,35 @@
 
         .favor-alert.show { display: flex; }
 
+        /* ---- Aviso: Siigo no responde y se muestra la última copia ---- */
+        .copy-alert {
+            display: none;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-left: 4px solid #dc2626;
+            border-radius: 10px;
+            color: #7f1d1d;
+            font-size: 0.88rem;
+            line-height: 1.45;
+            padding: 0.85rem 1rem;
+            margin-bottom: 1.2rem;
+        }
+
+        .copy-alert.show { display: flex; }
+        .copy-alert > div { flex: 1 1 280px; }
+
+        .btn-token:disabled,
+        .btn-advance:disabled,
+        .btn-payment:disabled,
+        .btn-conciliation:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
         .favor-alert svg {
             width: 18px;
             height: 18px;
@@ -1374,6 +1403,14 @@
 @section('content')
 <div class="wrapper">
     <div class="card">
+
+        <div class="copy-alert" id="copyAlert" role="alert">
+            <div>
+                <strong>Siigo no responde.</strong> Estás viendo la información guardada el <strong id="copyAlertDate"></strong>
+                y no se pueden crear pagos, anticipos ni cruces hasta que Siigo vuelva.
+            </div>
+            <button type="button" class="btn-secondary" id="copyAlertRetry">Reintentar</button>
+        </div>
 
         <!-- ===== VISTA 1: proveedores / pagos por semana ===== -->
         <div id="providersView">
@@ -2336,6 +2373,76 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
     }
 
     // =====================================================================
+    // Siigo caído: las consultas traen saved_at (fecha de la última copia guardada).
+    // Mientras tanto se bloquea todo lo que necesita a Siigo y cada minuto se revisa si ya volvió.
+    // =====================================================================
+    let copySavedAt = @json($saved_at ?? null);
+    let copyTimer = null;
+
+    const copyAlert = document.getElementById('copyAlert');
+    const copyAlertRetry = document.getElementById('copyAlertRetry');
+    const NEEDS_SIIGO = ['btnToken', 'btnSyncProviders', 'btnAdvance', 'btnPayment', 'btnConciliation', 'allDataCheck',
+        'modalPaymentConfirm', 'advanceModalConfirm', 'conciliationModalConfirm'].map((id) => document.getElementById(id));
+
+    function setCopy(savedAt) {
+        copySavedAt = savedAt || null;
+        copyAlert.classList.toggle('show', !!copySavedAt);
+
+        if (copySavedAt) {
+            document.getElementById('copyAlertDate').textContent = new Date(copySavedAt.replace(' ', 'T'))
+                .toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
+        }
+
+        NEEDS_SIIGO.forEach((el) => {
+            el.disabled = !!copySavedAt || el.dataset.done === '1';
+        });
+
+        clearTimeout(copyTimer);
+        if (copySavedAt) copyTimer = setTimeout(retrySiigo, 60000);
+    }
+
+    // Se llama con cada respuesta: solo enciende el aviso, lo apaga retrySiigo al comprobar que Siigo volvió
+    function trackCopy(data) {
+        if (data.saved_at) setCopy(data.saved_at);
+    }
+
+    async function retrySiigo() {
+        clearTimeout(copyTimer);
+        copyAlertRetry.disabled = true;
+
+        try {
+            const response = await fetch(PROVIDERS_URL, { headers: { 'Accept': 'application/json' } });
+            if (!response.ok) throw new Error('request_failed');
+
+            const data = await response.json();
+            if (data.saved_at) return setCopy(data.saved_at); // sigue caído
+
+            setCopy(null);
+            providers = Object.values(data.providers || []);
+            populateTypeFilter();
+            renderProviders();
+
+            // Lo que está en pantalla salió de la copia: se vuelve a consultar
+            if (currentProvider) {
+                currentProvider = providers.find((p) => String(p.AccountID) === String(currentProvider.AccountID)) || currentProvider;
+                paymentsData = null;
+                loadProvider(currentProvider);
+                if (activeTab === 'pagos') {
+                    paymentsData = [];
+                    loadPayments(currentProvider);
+                }
+            }
+            if (weeklyFromCopy) loadWeeklyPayments();
+        } catch (err) {
+            setCopy(copySavedAt);
+        } finally {
+            copyAlertRetry.disabled = false;
+        }
+    }
+
+    copyAlertRetry.addEventListener('click', retrySiigo);
+
+    // =====================================================================
     // Token requerido: candado, modal y helpers
     // =====================================================================
     function updateTokenButton() {
@@ -2393,6 +2500,16 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
     // Devuelve true si se puede continuar; si falta el token, avisa y abre el modal.
     function ensureToken() {
+        if (copySavedAt) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Siigo no responde',
+                text: 'No se pueden crear pagos, anticipos ni cruces hasta que Siigo vuelva.',
+                confirmButtonColor: '#d33',
+            });
+            return false;
+        }
+
         if (!requiredToken || accessToken) return true;
 
         Swal.fire({
@@ -2490,6 +2607,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
     let requestToken = 0;          // idem, para documentos
     let paymentsRequestToken = 0;  // idem, para la pestaña de pagos
     let weeklyRequestToken = 0;    // idem, para los pagos por semana
+    let weeklyFromCopy = false;    // los pagos por semana en pantalla salieron de la copia
     let currentProvider = null;
     let currentDocs = [];    // documentos actualmente renderizados en la tabla principal
     let docMeta = [];        // errores calculados por documento (paralelo a currentDocs)
@@ -2766,6 +2884,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
             const data = await response.json();
             providers = Object.values(data.providers || []);
+            trackCopy(data);
 
             populateTypeFilter();
 
@@ -2829,7 +2948,9 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
         if (!result.isConfirmed) return;
 
+        const syncIcon = btnSyncProviders.innerHTML;
         btnSyncProviders.disabled = true;
+        btnSyncProviders.dataset.done = '1';
         btnSyncProviders.innerHTML = `<svg class="icon-sync spinning" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="23 4 23 10 17 10"/>
                 <polyline points="1 20 1 14 7 14"/>
@@ -2846,6 +2967,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
         try {
             await loadProviders({ sync: true });
+            if (copySavedAt) throw new Error('siigo_offline');
 
             await Swal.fire({
                 icon: 'success',
@@ -2868,6 +2990,12 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
                     <polyline points="20 6 9 17 4 12"/>
                 </svg>
             `;
+
+            // Con Siigo caído no se sincronizó nada: el botón vuelve a servir cuando Siigo responda
+            if (copySavedAt) {
+                btnSyncProviders.innerHTML = syncIcon;
+                btnSyncProviders.dataset.done = '';
+            }
         }
     });
 
@@ -3055,12 +3183,13 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
             const data = await response.json();
             const docs = data.documents || [];
+            trackCopy(data);
 
             // Recalcula el resumen con los valores reales de los documentos ya cargados
             const resumen = calcularResumenDesdeDocumentos(docs);
             renderSummary(resumen);
 
-            renderDocuments(docs, allData);
+            renderDocuments(docs, allData && !data.saved_at); // la copia no trae orden, bodegas ni observaciones
             docsFilters.classList.add('show');
             document.getElementById('sumDocumentos').textContent = docs.length;
         } catch (err) {
@@ -3100,6 +3229,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
             const data = await response.json();
             paymentsData = data.payments || [];
+            trackCopy(data);
 
             renderPayments(paymentsData);
         } catch (err) {
@@ -3238,7 +3368,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
             paymentDetailIframe.srcdoc = html || `<p style="font-family:sans-serif; padding:1rem; color:#6b7280;">Sin detalle disponible.</p>`;
 
         } catch (error) {
-            paymentDetailIframe.srcdoc = `<p style=" font-family:sans-serif; padding:1rem; color:#dc2626;">Error al cargar el detalle del documento.</p>`;
+            paymentDetailIframe.srcdoc = `<p style=" font-family:sans-serif; padding:1rem; color:#dc2626;">${copySavedAt ? 'Siigo no responde y el detalle de los recibos no está en la copia guardada.' : 'Error al cargar el detalle del documento.'}</p>`;
         }
     }
 
@@ -3352,6 +3482,8 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
             if (myToken !== weeklyRequestToken) return;
 
             weeklyData = data.weeks || [];
+            weeklyFromCopy = !!data.saved_at;
+            trackCopy(data);
             renderWeekly(data);
         } catch (err) {
             if (myToken !== weeklyRequestToken) return;
@@ -3509,6 +3641,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
         weeklyDateFrom.value = '';
         weeklyDateTo.value = '';
         weeklyData = [];
+        weeklyFromCopy = false;
         weeklyBody.innerHTML = '';
 
         weeklyScroll.style.display = 'none';
@@ -4496,6 +4629,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
 
     // ---- Inicio: se consulta el listado de proveedores al endpoint ----
     updateTokenButton();
+    setCopy(copySavedAt);
     resetView();
     loadProviders();
 })();

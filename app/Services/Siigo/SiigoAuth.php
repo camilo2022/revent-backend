@@ -16,6 +16,25 @@ class SiigoAuth
         return $this->authenticate();
     }
 
+    /** Prueba la autenticación sin lanzar errores (para saber si Siigo está caído). */
+    public function responds(int $timeout): bool
+    {
+        try {
+            return (bool) Http::withHeaders([
+                'Content-Type' => 'application/json',
+                'Partner-Id' => config('siigo.partner_id'),
+            ])->connectTimeout($timeout)->timeout($timeout)->post(
+                config('siigo.urls.api') . config('siigo.endpoints.api.auth'),
+                [
+                    'username' => config('siigo.username'),
+                    'access_key' => config('siigo.access_key'),
+                ]
+            )->json('access_token');
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     private function authenticate(): string
     {
         $response = Http::withHeaders([

@@ -33,6 +33,12 @@ class SiigoAccountPayableService
         'celular' => '3222792893',
     ];
 
+    /**
+     * Solo para la copia nocturna: un reporte que llega incompleto es un error y no reemplaza lo guardado.
+     * Las consultas de las pantallas no lo usan.
+     */
+    public bool $requireComplete = false;
+
     public function __construct(private SiigoClient $siigo)
     {
     }
@@ -56,11 +62,21 @@ class SiigoAccountPayableService
     /** Pagos del proveedor agrupados por mes. */
     public function paymentsByMonth(int $accountId): array
     {
-        $token = $this->siigo->token();
+        return $this->groupPaymentsByMonth($this->paymentsDocuments($this->siigo->token(), $accountId));
+    }
 
+    /** Pagos de todos los proveedores, tal como los entrega Siigo. */
+    public function payments(Carbon $from, Carbon $to): array
+    {
+        return $this->paymentsDocuments($this->siigo->token(), null, $from, $to);
+    }
+
+    /** Agrupa por mes los pagos de un proveedor. */
+    public function groupPaymentsByMonth(array $payments): array
+    {
         Carbon::setLocale('es');
 
-        return collect($this->paymentsDocuments($token, $accountId))
+        return collect($payments)
             ->map(function ($payment) {
                 $payment['Link'] = SiigoLinks::payment($payment['ACEntryID']);
 
@@ -196,10 +212,12 @@ class SiigoAccountPayableService
     /** Pagos agrupados por semana y proveedor dentro del rango. */
     public function weeklyPayments(Carbon $from, Carbon $to): array
     {
-        $token = $this->siigo->token();
+        return $this->groupPaymentsByWeek($this->payments($from, $to), $from, $to);
+    }
 
-        $payments = $this->paymentsDocuments($token, null, $from, $to);
-
+    /** Agrupa por semana y proveedor los pagos del rango. */
+    public function groupPaymentsByWeek(array $payments, Carbon $from, Carbon $to): array
+    {
         return collect($payments)
             ->filter(fn ($payment) => !empty($payment['DocDate']))
             ->groupBy(fn ($payment) => Carbon::parse($payment['DocDate'])->startOfWeek(Carbon::MONDAY)->format('Y-m-d'))
@@ -1115,10 +1133,21 @@ class SiigoAccountPayableService
             $this->ensureSuccessful($response, $error);
 
             if ($total === null) {
+                if ($this->requireComplete && $response->json('totalCount') === null) {
+                    throw new \RuntimeException($error . 'Siigo no informó el total de filas.');
+                }
+
                 $total = (int) $response->json('totalCount');
             }
 
-            $rows = array_merge($rows, $response->json('data.Value.Table') ?? []);
+            $page = $response->json('data.Value.Table') ?? [];
+
+            // El total de Siigo puede pasarse por unas filas, así que solo la última página puede venir vacía
+            if ($this->requireComplete && !$page && $total > 0 && ($skip === 0 || $skip + $take < $total)) {
+                throw new \RuntimeException($error . "llegó una página vacía (fila {$skip} de {$total}).");
+            }
+
+            $rows = array_merge($rows, $page);
 
             $skip += $take;
         } while ($skip < $total);

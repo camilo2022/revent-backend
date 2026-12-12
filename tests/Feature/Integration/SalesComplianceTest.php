@@ -242,10 +242,10 @@ class SalesComplianceTest extends TestCase
         $this->budget('2026-12-11', [3 => 1000]);
         $this->siigo(['2026-12-11' => [['11:00:00', 100, [3]], ['11:59:30', 50, [3]], ['12:03:00', 30, [3]]]]);
 
-        // Los datos de las 11:58 todavía se muestran a las 12:01: el corte de las 12 sigue abierto
+        // Los datos de las 11:58 se muestran hasta las 12 en punto: el corte de las 12 sigue abierto
         $this->travelTo('2026-12-11 11:58:00');
         app(SalesComplianceService::class)->day('2026-12-11');
-        $this->travelTo('2026-12-11 12:01:00');
+        $this->travelTo('2026-12-11 11:59:59');
         $this->assertSame('en curso', app(SalesComplianceService::class)->day('2026-12-11')['cuts'][0]['state']);
 
         // A las 12:05 se vuelve a consultar: las 12 queda fija y empieza a correr las 2
@@ -255,6 +255,22 @@ class SalesComplianceTest extends TestCase
         $this->assertSame(15.0, $day['stores'][0]['cuts'][0]['percent']);
         $this->assertSame(18.0, $day['stores'][0]['cuts'][1]['percent']);
         $this->assertNull($day['stores'][0]['cuts'][2]);
+    }
+
+    public function test_se_actualiza_en_minutos_exactos_aunque_se_haya_consultado_hace_un_momento(): void
+    {
+        $this->budget('2026-12-11', [3 => 1000]);
+        $this->siigo(['2026-12-11' => [['15:00:00', 100, [3]]]]);
+        $day = fn (string $time) => [$this->travelTo("2026-12-11 {$time}"), app(SalesComplianceService::class)->day('2026-12-11')][1];
+
+        // Consultado a las 3:59: faltan 60 segundos (y uno de margen), no cinco minutos
+        $this->assertSame(61, $day('15:59:00')['next_in']);
+        // Recargar no reinicia la cuenta
+        $this->assertSame(['2026-12-11 15:59:00', 31], [$day('15:59:30')['updated_at'], $day('15:59:30')['next_in']]);
+        // A las 4:00 en punto se vuelve a consultar, y otra vez a las 4:05
+        $this->assertSame(['2026-12-11 16:00:01', 300], [$day('16:00:01')['updated_at'], $day('16:00:01')['next_in']]);
+        $this->assertSame('2026-12-11 16:00:01', $day('16:04:59')['updated_at']);
+        $this->assertSame('2026-12-11 16:05:00', $day('16:05:00')['updated_at']);
     }
 
     // ------------------------------------------------------------------ Acumulado con la corrida de Único

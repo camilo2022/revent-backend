@@ -31,5 +31,8 @@ Schedule::command('siigo:warm-purchase-cache')->dailyAt('00:00');
 
 Schedule::command('siigo:cache-products-scheduled')->dailyAt('02:30');
 
+// Copia de cuentas por pagar para cuando Siigo no responda. Va después del catálogo y las fotos, en su propia cola.
+Schedule::command('siigo:sync-accounts-payable')->dailyAt('04:00');
+
 // Traslados directos de ayer por bodega de tienda: un correo por bodega que los haya hecho.
 Schedule::command('siigo:direct-transfer-alert')->dailyAt('06:00');

@@ -226,8 +226,10 @@
     }
 
     // Cuenta regresiva visible: la página se actualiza sola, no hay que recargarla
-    function schedule() {
-        const at = Date.now() + root.dataset.refresh * 60000;
+    // Se actualiza en minutos exactos (4:00, 4:05…). Los segundos que faltan los da el servidor; si falló, se calculan aquí.
+    function schedule(seconds) {
+        const every = root.dataset.refresh * 60;
+        const at = Date.now() + (seconds ?? every - (Date.now() / 1000) % every + 1) * 1000;
         clearInterval(timer);
         const tick = () => {
             const left = Math.max(0, Math.round((at - Date.now()) / 1000));
@@ -251,6 +253,7 @@
         $('scBody').classList.toggle('loading', !silent);
         const id = ++current;
         $('scNext').disabled = date.value >= today;
+        let nextIn = null;
         if (!silent) message('Consultando las ventas en Siigo. La primera vez de cada día puede tardar cerca de un minuto…');
 
         try {
@@ -258,13 +261,14 @@
             const data = await response.json();
             if (id !== current) return;
             if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : data.message);
+            nextIn = data.next_in;
             render(data);
         } catch (e) {
             if (id !== current) return;
             message(e.message || 'No se pudo cargar el tablero.', 'error');
         }
 
-        if (date.value === today) schedule();
+        if (date.value === today) schedule(nextIn);
         else $('scNextIn').textContent = $('scUpdated').textContent = '';
     }
 
