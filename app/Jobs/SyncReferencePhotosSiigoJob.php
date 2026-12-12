@@ -69,7 +69,6 @@ class SyncReferencePhotosSiigoJob implements ShouldQueue
         $this->startedAt = time();
         $this->token = $siigo->token();
 
-        $stats = ['subido' => 0, 'omitido' => 0, 'sin_foto_local' => 0, 'error' => 0, 'reencolado' => 0];
         $jpgByColor = [];
         $rootJpg = false; // false = aún no consultada; null = la raíz no tiene fotos
 
@@ -79,14 +78,12 @@ class SyncReferencePhotosSiigoJob implements ShouldQueue
                 $remaining = array_slice($this->products, $index);
 
                 static::dispatch($this->reference, $remaining)->delay(now()->addSeconds(5));
-                $stats['reencolado'] = count($remaining);
                 break;
             }
 
             try {
                 // Confirmar en Siigo que realmente no tiene foto.
                 if ($this->siigoProductHasPhoto((int) $product['product_id'])) {
-                    $stats['omitido']++;
                     continue;
                 }
 
@@ -107,19 +104,14 @@ class SyncReferencePhotosSiigoJob implements ShouldQueue
                 }
 
                 if ($jpg === null) {
-                    $stats['sin_foto_local']++;
                     continue;
                 }
 
                 $this->siigoUploadPhoto((int) $product['product_id'], $jpg);
-                $stats['subido']++;
             } catch (\Throwable $exception) {
-                $stats['error']++;
                 Log::warning("[SyncReferencePhotosSiigoJob] {$this->reference}: error con el producto {$product['code']} ({$product['product_id']}): " . $exception->getMessage());
             }
         }
-
-        Log::info("[SyncReferencePhotosSiigoJob] Referencia {$this->reference} procesada", $stats);
     }
 
     public function failed(\Throwable $exception): void

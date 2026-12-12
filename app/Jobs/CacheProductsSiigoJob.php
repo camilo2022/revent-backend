@@ -101,8 +101,6 @@ class CacheProductsSiigoJob implements ShouldQueue
             Cache::forever(SiigoProductsCache::PAGE_PREFIX . $page, $pageResults);
             $totalDownloaded += count($pageResults);
 
-            Log::info("[CacheProductsSiigoJob] Página {$page}/{$totalPages} guardada: " . count($pageResults) . " productos (acumulado: {$totalDownloaded}/{$totalResults}).");
-
             unset($data, $pageResults);
             $page++;
         } while ($page <= $totalPages);
@@ -119,12 +117,6 @@ class CacheProductsSiigoJob implements ShouldQueue
         }
 
         Cache::forever(SiigoProductsCache::META_KEY, ['pages' => $totalPages, 'total' => $totalDownloaded]);
-
-        Log::info('[CacheProductsSiigoJob] Catálogo de productos actualizado', [
-            'total_productos' => $totalDownloaded,
-            'total_reportado_por_siigo' => $totalResults,
-            'total_paginas' => $totalPages,
-        ]);
 
         // El catálogo ya quedó guardado. Un fallo al despachar las fotos no debe hacer fallar ni reintentar este job.
         try {
@@ -198,13 +190,10 @@ class CacheProductsSiigoJob implements ShouldQueue
     private function dispatchPhotoJobs(): void
     {
         if (!$this->photoCandidates) {
-            Log::info('[CacheProductsSiigoJob] Fotos: no hay productos sin foto con carpeta de referencia.');
-
             return;
         }
 
         $jobs = 0;
-        $products = 0;
 
         foreach ($this->photoCandidates as $reference => $candidates) {
             foreach (array_chunk($candidates, self::PHOTO_JOB_CHUNK_SIZE) as $chunk) {
@@ -212,15 +201,8 @@ class CacheProductsSiigoJob implements ShouldQueue
                     ->delay(now()->addSeconds($jobs * self::PHOTO_JOB_STAGGER_SECONDS));
 
                 $jobs++;
-                $products += count($chunk);
             }
         }
-
-        Log::info('[CacheProductsSiigoJob] Jobs de fotos despachados', [
-            'referencias' => count($this->photoCandidates),
-            'jobs' => $jobs,
-            'productos_sin_foto' => $products,
-        ]);
 
         $this->photoCandidates = []; // liberar memoria
     }

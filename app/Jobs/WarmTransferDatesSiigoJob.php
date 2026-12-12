@@ -32,9 +32,7 @@ class WarmTransferDatesSiigoJob implements ShouldQueue
 
         $token = (new SiigoInventoryService())->auth();
 
-        $count = $transfers->refresh($token, $this->warehouseId, $catalog->warehouses($token));
-
-        Log::info("[WarmTransferDatesSiigoJob] Bodega {$this->warehouseId}: {$count} productos con fecha de ingreso por traslado.");
+        $transfers->refresh($token, $this->warehouseId, $catalog->warehouses($token));
     }
 
     public function failed(\Throwable $e): void

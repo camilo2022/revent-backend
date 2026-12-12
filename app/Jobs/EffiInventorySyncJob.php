@@ -119,7 +119,6 @@ class EffiInventorySyncJob implements ShouldQueue
 
             $result = $runner->run($plan, fn (string $phase, array $done) => $status(['estado' => 'ejecutando', 'fase' => $phase, 'hechos' => $done]));
 
-            Log::info('Sincronización Effi terminada', $result['hechos'] + ['errores' => count($result['errores'])]);
             $status(['estado' => 'terminado', 'hechos' => $result['hechos'], 'errores' => $result['errores'], 'revision' => self::review($plan, $result['errores'])]);
 
             // Quien la lanzó ya no está mirando la pantalla: el resultado llega por correo

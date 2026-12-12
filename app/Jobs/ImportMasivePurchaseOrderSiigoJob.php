@@ -393,16 +393,15 @@ class ImportMasivePurchaseOrderSiigoJob implements ShouldQueue
 
             if (!$response->successful()) {
                 if ($intento < $maxIntentos) {
-                    Log::warning('consultar_orden_compra reintentando por respuesta no exitosa', [
-                        'erp_document_id' => $erp_document_id,
-                        'intento' => $intento,
-                        'espera' => $segundosEspera,
-                    ]);
-
                     sleep($segundosEspera);
 
                     return $this->consultar_orden_compra($token, $cookie, $erp_document_id, $urlDefault, $intento + 1);
                 }
+
+                Log::warning('No se pudo leer la orden de compra creada', [
+                    'erp_document_id' => $erp_document_id,
+                    'error' => 'Siigo respondió ' . $response->status(),
+                ]);
 
                 return [
                     'documento' => '-',
@@ -447,16 +446,15 @@ class ImportMasivePurchaseOrderSiigoJob implements ShouldQueue
 
         } catch (ConnectionException $e) {
             if ($intento < $maxIntentos) {
-                Log::warning('consultar_orden_compra reintentando por ConnectionException', [
-                    'erp_document_id' => $erp_document_id,
-                    'intento' => $intento,
-                    'espera' => $segundosEspera,
-                ]);
-
                 sleep($segundosEspera);
 
                 return $this->consultar_orden_compra($token, $cookie, $erp_document_id, $urlDefault, $intento + 1);
             }
+
+            Log::warning('No se pudo leer la orden de compra creada', [
+                'erp_document_id' => $erp_document_id,
+                'error' => $e->getMessage(),
+            ]);
 
             return [
                 'documento' => '-',
@@ -490,23 +488,17 @@ class ImportMasivePurchaseOrderSiigoJob implements ShouldQueue
         $data = $this->parse_siigo_response($response->body());
 
         if (empty($data['success']) || $data['success'] !== true) {
-            Log::error('ImportMasivePurchaseOrderSiigoJob falló', [
-                'error' => $response,
-                'intento' => $intento,
-            ]);
-
             // Falso duplicado: Siigo lo marca si recibe dos creaciones en el mismo segundo.
             if ($retry->shouldRetryDuplicate($data['msg'] ?? null, $intento)) {
-                Log::warning('ImportMasivePurchaseOrderSiigoJob reintentando por posible duplicidad', [
-                    'warehouse' => $warehouse,
-                    'tipo' => $tipo,
-                    'intento' => $intento,
-                ]);
-
                 $retry->waitBeforeDuplicateRetry();
 
                 return $this->orden_compra($token, $cookie, $body, $warehouse, $tipo, $intento + 1);
             }
+
+            Log::error('ImportMasivePurchaseOrderSiigoJob falló', [
+                'error' => $response,
+                'intento' => $intento,
+            ]);
 
             $intentosTexto = $retry->attemptsText($intento, 'la advertencia persistió.');
 

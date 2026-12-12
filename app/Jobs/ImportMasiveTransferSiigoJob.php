@@ -223,7 +223,7 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
 
         try {
             $this->notificar_resultado([], [
-                $this->error_general('ERROR DESCONOCIDO', 'Ocurrió un error inesperado procesando el traslado masivo: ' . $exception->getMessage()),
+                $this->error_general('ERROR DESCONOCIDO', 'Ocurrió un error inesperado procesando el traslado masivo: ' . $exception->getMessage() . '. Puede haber traslados ya creados: revise en Siigo antes de volver a enviarlo.'),
             ]);
         } catch (\Throwable $mailException) {
             Log::error('ImportMasiveTransferSiigoJob: no se pudo avisar el error por correo', [
@@ -391,12 +391,6 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             $producto = $productos[$codigo];
 
             if (!$producto) {
-                Log::warning('Traslado masivo: producto no encontrado en Siigo', [
-                    'codigo'  => $codigo,
-                    'fila'    => $row + 1,
-                    'filtro'  => 'IsInventoryControl=1',
-                    'paginas' => self::PAGINAS_BUSQUEDA_PRODUCTO,
-                ]);
                 $validate[] = ['Row' => $row + 1, 'ProductCode' => $codigo, 'Error' => 'El producto no existe o no tiene control de inventario'];
                 continue;
             }
@@ -464,14 +458,6 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             }
 
             $producto = collect($data)->where('Code', $codigo)->first();
-
-            Log::info('Traslado masivo: consulta de producto', [
-                'codigo'      => $codigo,
-                'pagina'      => $pagina,
-                'resultados'  => count($data),
-                'codigos'     => collect($data)->pluck('Code')->all(),
-                'encontrado'  => (bool) $producto,
-            ]);
 
             if ($producto) {
                 return [true, $producto];
@@ -599,7 +585,6 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
 
             // Falso duplicado: Siigo lo marca si recibe dos creaciones en el mismo segundo.
             if ($retry->shouldRetryDuplicate($response->body(), $intento)) {
-                Log::warning('traslado reintentando por posible duplicidad', ['intento' => $intento]);
                 $retry->waitBeforeDuplicateRetry();
                 continue;
             }

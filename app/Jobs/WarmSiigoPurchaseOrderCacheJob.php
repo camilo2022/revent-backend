@@ -57,11 +57,7 @@ class WarmSiigoPurchaseOrderCacheJob implements ShouldQueue
         $fecha_inicio = Carbon::parse($this->from)->startOfDay();
         $fecha_fin = Carbon::parse($this->to)->endOfDay();
 
-        Log::info("[WarmSiigoPurchaseOrderCacheJob] Cacheando tramo {$this->from} -> {$this->to}...");
-
-        $result = $cacheService->warmRange($token, $fecha_inicio, $fecha_fin);
-
-        Log::info('[WarmSiigoPurchaseOrderCacheJob] Tramo cacheado', $result);
+        $cacheService->warmRange($token, $fecha_inicio, $fecha_fin);
     }
 
     public function failed(\Throwable $exception): void

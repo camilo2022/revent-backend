@@ -97,8 +97,6 @@ class EffiAutoSync
             }
 
             if (!$plan['items']) {
-                Log::info('Sincronización automática Effi: la bodega WEB ya estaba igual en los dos sistemas');
-
                 return 'sin_cambios';
             }
 
