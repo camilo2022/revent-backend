@@ -272,6 +272,33 @@ return [
         ],
         'excluded_prefix' => 'TRANSITO ',
 
+        // Orden fijo de las tiendas en el tablero, el mismo del reporte diario en Excel. Una tienda nueva sale al final.
+        'store_order' => [
+            3,  // ALEGRA
+            33, // UNICO BQ
+            24, // PORTAL
+            28, // PLAZA DEL SOL
+            37, // CARNAVAL
+            59, // NUESTRO ATLANTICO
+            32, // CASTELLANA
+            56, // CARIBE PLAZA 2
+            93, // MALL PLAZA CARTAGENA
+            58, // GRAN MANZANA
+            9,  // MAYALES
+            46, // GUATAPURI
+            22, // ALAMEDAS
+            19, // NUESTRO MONTERIA
+            51, // UNICO CALI
+            63, // NUESTRO CARTAGO
+            49, // VENTURA PLAZA
+            50, // FABRICATO
+            57, // MAYORCA
+            62, // NUESTRO URABÁ
+            17, // OCEAN MALL
+            66, // GUACARI SINCELEJO
+            69, // NUESTRO BOGOTÁ
+        ],
+
         // Tiendas que cambiaron de bodega: lo vendido en la anterior cuenta como historia de la nueva
         'moved_warehouses' => [
             27 => 56, // CARIBE PLAZA 1 => CARIBE PLAZA 2

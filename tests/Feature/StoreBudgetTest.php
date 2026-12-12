@@ -233,7 +233,7 @@ class StoreBudgetTest extends TestCase
         $this->acting('alegra', ['sales_compliance.all']);
         $api = $this->getJson('/api/sales_compliance/all?date=2026-12-10')->assertOk()->json('data.compliance');
 
-        $this->assertSame(['24 - PORTAL', '3 - ALEGRA'], array_column($api['stores'], 'name'));
+        $this->assertSame(['3 - ALEGRA', '24 - PORTAL'], array_column($api['stores'], 'name')); // orden fijo del reporte, no por porcentaje
         foreach (['stores', 'total', 'cuts', 'color_ranges', 'last_week'] as $key) {
             $this->assertEquals($web[$key], $api[$key], $key);
         }

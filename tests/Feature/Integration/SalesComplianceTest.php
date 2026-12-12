@@ -108,7 +108,7 @@ class SalesComplianceTest extends TestCase
         $this->assertSame([0.0, -67.0, -33.0, 0.0, 267.0], array_column($alegra['cuts'], 'trend'));
         $this->assertSame([1, 5, 5, 5, 1], array_column($alegra['cuts'], 'level'));
         $this->assertSame(3, $alegra['invoices']);
-        // WEB y tránsito no cuentan; Portal no vendió y queda de última
+        // WEB y tránsito no cuentan; las tiendas salen en el orden fijo del reporte
         $this->assertSame(['3 - ALEGRA', '24 - PORTAL'], array_column($day['stores'], 'name'));
         $this->assertEquals(1000, $day['total']['total']);
     }

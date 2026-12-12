@@ -51,8 +51,8 @@ class SalesComplianceService
             $stores[] = $this->row(SiigoSalesWarehousesService::label($id, $name), $byWarehouse[$id] ?? [], $budget['stores'][$id]['days'][$date]['amount'] ?? null, $cuts, $clock) + ['id' => $id, 'store' => $name];
         }
 
-        usort($stores, fn ($a, $b) => [$this->order($a), -($a['percent'] ?? 0), -$a['total'], $a['store']]
-            <=> [$this->order($b), -($b['percent'] ?? 0), -$b['total'], $b['store']]);
+        $order = array_flip(config('siigo.sales_compliance.store_order'));
+        usort($stores, fn ($a, $b) => [$order[$a['id']] ?? PHP_INT_MAX, $a['store']] <=> [$order[$b['id']] ?? PHP_INT_MAX, $b['store']]);
 
         $movements = array_merge([], ...array_values(array_intersect_key($byWarehouse, $warehouses)));
         $withBudget = array_filter($stores, fn ($store) => $store['budget'] !== null);
@@ -249,12 +249,6 @@ class SalesComplianceService
         }
 
         return count($levels) + 1;
-    }
-
-    /** Primero las tiendas con presupuesto y venta; después las que no tienen presupuesto; de últimas las que no han vendido. */
-    private function order(array $store): int
-    {
-        return $store['invoices'] === 0 && $store['total'] == 0 ? 2 : ($store['budget'] === null ? 1 : 0);
     }
 
     /** Venta acumulada hasta una hora, incluida (las 12:00:00 cuentan para el corte de las 12). */
