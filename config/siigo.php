@@ -211,7 +211,66 @@ return [
             'SIIGO_ACCESS_INVOICE_PURCHASE_ORDER',
             'tecnologia@revent.com.co,operaciones@revent.com.co,recepciondeoc@revent.com.co'
         )))),
+        // Carga del presupuesto de ventas: solo estos correos.
+        // El tablero de cumplimiento lo puede ver cualquier correo del dominio de la empresa (siigo.mail.domain).
+        'sales_budget' => array_filter(array_map('trim', explode(',', env(
+            'SIIGO_ACCESS_SALES_BUDGET',
+            'ingenieria@revent.com.co,leanmanagement@revent.com.co,tecnologia@revent.com.co'
+        )))),
         'link_ttl_hours' => 24,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Cumplimiento de ventas por tienda
+    |--------------------------------------------------------------------------
+    | El tablero compara lo facturado en Siigo con el presupuesto del día.
+    | Entran todas las bodegas menos las de tránsito y las excluidas, así que una tienda nueva aparece sola.
+    */
+    'sales_compliance' => [
+        // Ventas en archivos y presupuesto en la base de datos: cada caché se limpia por separado
+        'sales_store' => 'file',
+        'budget_store' => 'database',
+        'refresh_minutes' => 5,
+
+        'excluded_warehouses' => [
+            2,     // PRINCIPAL
+            4,     // PUNTO DE VENTA
+            13,    // PROD FABRICA
+            15,    // REVENT
+            16,    // BOLSAS DE PAPEL
+            27,    // CARIBE PLAZA 1
+            31,    // WEB
+            34,    // CREAR ENSAMBLES
+            35,    // Credito de Calzado
+            36,    // ECOMMERCE
+            44,    // INSTAGRAM
+            45,    // GARANTIAS
+            47,    // TEMPORADA 2025
+            10093, // IMPORTADO
+        ],
+        'excluded_prefix' => 'TRANSITO ',
+
+        // Tiendas que cambiaron de bodega: lo vendido en la anterior cuenta como historia de la nueva
+        'moved_warehouses' => [
+            27 => 56, // CARIBE PLAZA 1 => CARIBE PLAZA 2
+        ],
+
+        // Porcentaje del presupuesto del día que se debe llevar a cada hora; entre una y otra sube en línea recta.
+        // El cierre no tiene hora fija: cuenta todo lo que se venda hasta la medianoche.
+        'schedule' => [
+            '07:00' => 0, // apertura de las tiendas
+            '12:00' => 15,
+            '14:00' => 30,
+            '16:00' => 45,
+            '18:00' => 70,
+            '24:00' => 100,
+        ],
+
+        // Colores: qué tanto de lo esperado a esa hora se lleva: azul, verde, naranja, amarillo y, por debajo, rojo.
+        // Para las 12 PM (meta 15%) equivale a 15%, 13,5%, 12,75% y 11,25%. El día completo usa 74% en el último.
+        'levels' => [100, 90, 85, 75],
+        'levels_day' => [100, 90, 85, 74],
     ],
 
     /*

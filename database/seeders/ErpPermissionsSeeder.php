@@ -90,6 +90,29 @@ class ErpPermissionsSeeder extends Seeder
                 ],
             ],
             [
+                // Lo normal: cada tienda ve solo el suyo
+                'role' => ['name' => 'stores.budgets', 'title' => 'Presupuesto de la tienda', 'description' => 'Ver el presupuesto de ventas de las tiendas asignadas.'],
+                'permissions' => [
+                    ['name' => 'stores.budgets.all', 'title' => 'Listar presupuestos de la tienda', 'description' => 'Permite listar los presupuestos de ventas de las tiendas asignadas.'],
+                    ['name' => 'stores.budgets.find', 'title' => 'Consultar presupuesto de la tienda', 'description' => 'Permite ver el presupuesto de un mes, día por día.'],
+                ],
+            ],
+            [
+                // Especial: quien arma los presupuestos los ve y los carga en cualquier tienda
+                'role' => ['name' => 'stores.budgets.management', 'title' => 'Gestión de presupuestos', 'description' => 'Ver y cargar el presupuesto de ventas de todas las tiendas.'],
+                'permissions' => [
+                    ['name' => 'stores.budgets.view_all', 'title' => 'Presupuesto de todas las tiendas', 'description' => 'Permite operar el presupuesto de cualquier tienda, no solo de las asignadas.'],
+                    ['name' => 'stores.budgets.template', 'title' => 'Descargar plantilla de presupuesto', 'description' => 'Permite descargar la plantilla con las ventas del año anterior y sincronizar el mes si hace falta.'],
+                    ['name' => 'stores.budgets.store', 'title' => 'Cargar presupuesto', 'description' => 'Permite cargar o reemplazar el presupuesto de un mes.'],
+                ],
+            ],
+            [
+                'role' => ['name' => 'sales_compliance', 'title' => 'Cumplimiento de ventas', 'description' => 'Ver el ranking de cumplimiento de ventas de todas las tiendas.'],
+                'permissions' => [
+                    ['name' => 'sales_compliance.all', 'title' => 'Ver cumplimiento de ventas', 'description' => 'Permite ver el tablero de cumplimiento del presupuesto de todas las tiendas.'],
+                ],
+            ],
+            [
                 'role' => ['name' => 'reports', 'title' => 'Reportes', 'description' => 'Consulta y exportación de reportes.'],
                 'permissions' => [
                     ['name' => 'reports.all', 'title' => 'Listar reportes', 'description' => 'Permite listar los reportes disponibles.'],

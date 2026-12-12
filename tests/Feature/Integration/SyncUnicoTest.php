@@ -123,6 +123,29 @@ class SyncUnicoTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_el_cron_corre_cada_hora_de_8_am_a_11_pm(): void
+    {
+        $runs = function (string $at): int {
+            // El rango de horas se evalúa al definir el cron: se vuelve a cargar, como hace cada schedule:run
+            $this->travelTo($at);
+            $this->app->instance(\Illuminate\Console\Scheduling\Schedule::class, $schedule = new \Illuminate\Console\Scheduling\Schedule());
+            \Illuminate\Support\Facades\Schedule::clearResolvedInstances();
+            require base_path('routes/console.php');
+
+            return collect($schedule->events())
+                ->filter(fn ($event) => str_contains($event->command, 'sync-unico-scheduled') && $event->isDue($this->app) && $event->filtersPass($this->app))
+                ->count();
+        };
+
+        $this->assertSame(0, $runs('2026-12-12 07:00:00'));
+        $this->assertSame(1, $runs('2026-12-12 08:00:00'));
+        // A las 11 en punto el cron puede arrancar unos segundos después
+        $this->assertSame(1, $runs('2026-12-12 23:00:00'));
+        $this->assertSame(1, $runs('2026-12-12 23:00:20'));
+        $this->assertSame(0, $runs('2026-12-13 00:00:00'));
+        $this->assertSame(0, $runs('2026-12-13 00:05:00'));
+    }
+
     public function test_valida_el_periodo_y_el_maximo_de_dias(): void
     {
         Queue::fake();

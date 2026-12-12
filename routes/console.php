@@ -19,7 +19,13 @@ Schedule::command('siigo:warm-transfer-dates')->dailyAt('03:30');
 
 Schedule::command('siigo:export-inventory-scheduled')->dailyAt('07:00');
 
-Schedule::command('siigo:sync-unico-scheduled')->hourly()->between('08:00', '22:00');
+// Cada hora de 8 a. m. a 11 p. m. El límite va a las 23:30 porque el cron arranca unos segundos después de la hora en punto:
+// con 23:00 exactas la corrida de las 11 no saldría.
+Schedule::command('siigo:sync-unico-scheduled')->hourly()->between('08:00', '23:30');
+
+// Ventas para el tablero de cumplimiento: cierra el día de ayer (lo vendido después de la última corrida de Único)
+// y, el día 1, deja guardado el mes completo para el presupuesto del año siguiente.
+Schedule::command('siigo:close-sales-day')->dailyAt('01:00');
 
 Schedule::command('siigo:warm-purchase-cache')->dailyAt('00:00');
 

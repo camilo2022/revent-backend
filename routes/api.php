@@ -39,6 +39,8 @@ use App\Http\Controllers\Api\SupplierController;
 use App\Http\Controllers\Api\RegionController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SizeController;
+use App\Http\Controllers\Api\SalesComplianceController;
+use App\Http\Controllers\Api\StoreBudgetController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\SubcategoryController;
 use App\Http\Controllers\Api\SubmoduleController;
@@ -419,6 +421,21 @@ Route::prefix('/stores')->controller(StoreController::class)->group(function () 
     Route::put('/update/{id}', 'update')->middleware(['auth:sanctum', 'can:stores.update']);
     Route::delete('/delete/{id}', 'delete')->middleware(['auth:sanctum', 'can:stores.delete']);
     Route::patch('/restore/{id}', 'restore')->middleware(['auth:sanctum', 'can:stores.restore']);
+
+    // Presupuesto de ventas de la tienda: uno por mes. Sin stores.budgets.view_all solo se ven los de las tiendas asignadas.
+    Route::prefix('/budgets')->controller(StoreBudgetController::class)->group(function () {
+        Route::get('/all/{store_id}', 'all')->middleware(['auth:sanctum', 'can:stores.budgets.all']);
+        Route::get('/find/{id}', 'find')->middleware(['auth:sanctum', 'can:stores.budgets.find']);
+        Route::get('/status/{store_id}', 'status')->middleware(['auth:sanctum', 'can:stores.budgets.template']);
+        Route::get('/template/{store_id}', 'template')->middleware(['auth:sanctum', 'can:stores.budgets.template']);
+        Route::post('/sync/{store_id}', 'sync')->middleware(['auth:sanctum', 'can:stores.budgets.template']);
+        Route::post('/store/{store_id}', 'store')->middleware(['auth:sanctum', 'can:stores.budgets.store']);
+    });
+});
+
+// Cumplimiento de ventas: quien tiene el permiso ve el ranking de todas las tiendas
+Route::prefix('/sales_compliance')->controller(SalesComplianceController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
 });
 
 Route::prefix('/products')->controller(ProductController::class)->group(function () {
@@ -575,7 +592,7 @@ foreach ([
     'subcategories' => Subcategory::class, 'suppliers' => Supplier::class, 'stores' => Store::class, 'products' => Product::class,
     'technical_sheets' => TechnicalSheet::class, 'production_orders' => ProductionOrder::class,
     'request_types' => \App\Models\RequestType::class, 'requisitions' => \App\Models\Requisition::class,
-    'notification_types' => \App\Models\NotificationType::class,
+    'notification_types' => \App\Models\NotificationType::class, 'stores/budgets' => \App\Models\StoreBudget::class,
 ] as $prefix => $model) {
     Route::get("/{$prefix}/audits/{id}", [AuditController::class, 'record'])
         ->defaults('model', $model)

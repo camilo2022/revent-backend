@@ -1,0 +1,282 @@
+<?php
+
+namespace App\Services\Siigo;
+
+use Carbon\Carbon;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Contracts\Cache\Repository;
+use Illuminate\Support\Facades\Cache;
+
+/**
+ * Ventas netas de Siigo (facturas con IVA menos notas crédito) por día, hora y bodega.
+ *
+ * Se guardan en la caché de ARCHIVOS, aparte de la caché de la base de datos: un mes cerrado se consulta una sola vez
+ * y un cache:clear normal no lo borra. Solo se guarda hora, bodega, valor y tipo; nada del cliente.
+ *
+ * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0)].
+ */
+class SiigoSalesCacheService
+{
+    private const MONTH_PREFIX = 'SIIGO:SALES:MONTH:';
+    private const MONTHS_KEY = 'SIIGO:SALES:MONTHS';
+    private const DAY_PREFIX = 'SIIGO:SALES:DAY:';
+
+    /** Los días sueltos deben durar hasta que se cierre su mes. */
+    private const DAY_TTL_DAYS = 70;
+
+    public function __construct(private SiigoClient $client)
+    {
+    }
+
+    /* ----------------------------------------------------------------- Mes cerrado */
+
+    public function hasMonth(string $month): bool
+    {
+        return $this->store()->has(self::MONTH_PREFIX . $month);
+    }
+
+    /** @return array<string,array{saved_at:string,total:float}> meses sincronizados */
+    public function months(): array
+    {
+        return $this->store()->get(self::MONTHS_KEY, []);
+    }
+
+    /** @return array<string,array<int,array{0:string,1:int,2:float,3:int}>> movimientos por fecha (Y-m-d) */
+    public function month(string $month): array
+    {
+        return $this->store()->get(self::MONTH_PREFIX . $month)['days'] ?? [];
+    }
+
+    /** Fecha y hora en que se consultó el mes (null si no está guardado). */
+    public function monthSavedAt(string $month): ?string
+    {
+        return $this->store()->get(self::MONTH_PREFIX . $month)['saved_at'] ?? null;
+    }
+
+    /**
+     * Consulta en Siigo todo el mes, día por día, y lo guarda. Solo reemplaza lo guardado si se pudo traer completo.
+     *
+     * @param callable|null $progress fn (int $day, int $days): void
+     */
+    public function refreshMonth(string $month, ?callable $progress = null, bool $force = false): array
+    {
+        $start = Carbon::createFromFormat('!Y-m', $month);
+
+        if ($start->copy()->endOfMonth()->isFuture()) {
+            throw new \InvalidArgumentException("El mes {$month} todavía no ha terminado.");
+        }
+
+        $days = [];
+
+        for ($day = 1; $day <= $start->daysInMonth; $day++) {
+            $date = $start->copy()->day($day)->toDateString();
+            // Un día que ya se guardó completo no se vuelve a consultar (salvo al forzar)
+            $days[$date] = (!$force ? $this->closedDay($date) : null) ?? $this->fetchDay($date);
+
+            if ($progress) {
+                $progress($day, $start->daysInMonth);
+            }
+        }
+
+        $savedAt = now()->toDateTimeString();
+        $this->store()->forever(self::MONTH_PREFIX . $month, ['saved_at' => $savedAt, 'days' => $days]);
+
+        // Índice de meses sincronizados, para listarlos sin abrir cada archivo
+        $this->store()->forever(self::MONTHS_KEY, [$month => [
+            'saved_at' => $savedAt,
+            'total' => array_sum(array_map(fn ($movements) => array_sum(array_column($movements, 2)), $days)),
+        ]] + $this->months());
+
+        return $days;
+    }
+
+    /** Ventas por bodega y día del mes guardado: [bodega => [Y-m-d => valor]]. */
+    public function monthTotals(string $month): array
+    {
+        $totals = [];
+        $moved = config('siigo.sales_compliance.moved_warehouses');
+
+        foreach ($this->month($month) as $date => $movements) {
+            foreach ($movements as [, $warehouse, $amount]) {
+                $warehouse = $moved[$warehouse] ?? $warehouse;
+                $totals[$warehouse][$date] = ($totals[$warehouse][$date] ?? 0) + $amount;
+            }
+        }
+
+        return $totals;
+    }
+
+    /* ----------------------------------------------------------------- Un día (tablero) */
+
+    /**
+     * Movimientos de un día. Hoy se vuelve a consultar cada pocos minutos, con una sola consulta a la vez
+     * aunque haya muchas personas mirando; los días anteriores quedan guardados.
+     *
+     * @return array{updated_at:string,movements:array}
+     */
+    public function day(string $date): array
+    {
+        $month = substr($date, 0, 7);
+
+        if ($this->hasMonth($month)) {
+            return ['updated_at' => $this->monthSavedAt($month), 'movements' => $this->month($month)[$date] ?? []];
+        }
+
+        $key = self::DAY_PREFIX . $date;
+
+        if ($fresh = $this->fresh($key, $date)) {
+            return $fresh;
+        }
+
+        $lock = $this->store()->lock("{$key}:LOCK", 300);
+
+        try {
+            $lock->block(120);
+        } catch (LockTimeoutException $e) {
+            // Otra persona sigue consultando: se muestra lo último que haya
+            return $this->store()->get($key) ?? throw $e;
+        }
+
+        try {
+            if ($fresh = $this->fresh($key, $date)) {
+                return $fresh;
+            }
+
+            $startedAt = now()->toDateTimeString();
+
+            return $this->storeDay($date, $this->fetchDay($date), $startedAt);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function closedDay(string $date): ?array
+    {
+        $data = $this->store()->get(self::DAY_PREFIX . $date);
+
+        return $data && $this->isClosed($date, $data) ? $data['movements'] : null;
+    }
+
+    /** Se consultó después de que terminó el día: ya no cambia. */
+    private function isClosed(string $date, array $data): bool
+    {
+        return Carbon::parse($data['updated_at'])->gt(Carbon::parse($date)->endOfDay());
+    }
+
+    /** Lo guardado del día, si todavía sirve: un día cerrado siempre; el de hoy, solo unos minutos. */
+    private function fresh(string $key, string $date): ?array
+    {
+        $data = $this->store()->get($key);
+
+        if (!$data) {
+            return null;
+        }
+
+        if ($this->isClosed($date, $data)) {
+            return $data;
+        }
+
+        return Carbon::parse($data['updated_at'])->gt(now()->subMinutes(config('siigo.sales_compliance.refresh_minutes'))) ? $data : null;
+    }
+
+    /* ----------------------------------------------------------------- Consulta a Siigo */
+
+    private function fetchDay(string $date): array
+    {
+        $token = $this->client->token();
+
+        // Siigo no incluye la fecha final: se pide hasta el día siguiente
+        $query = ['created_start' => $date, 'created_end' => Carbon::parse($date)->addDay()->toDateString()];
+        $documents = [];
+
+        foreach (['invoices' => false, 'credit_notes' => true] as $endpoint => $creditNote) {
+            foreach ($this->client->paginate(config("siigo.endpoints.api.{$endpoint}"), $query, $token) as $document) {
+                $documents[] = $this->summarize($document, $creditNote);
+            }
+        }
+
+        return $this->movements($documents, $date);
+    }
+
+    /* ----------------------------------------------------------------- Documentos que ya trajo otro proceso */
+
+    /** Lo único que se guarda de una factura o nota crédito de Siigo (nada del cliente). */
+    public function summarize(array $document, bool $creditNote): array
+    {
+        $created = (string) data_get($document, 'metadata.created');
+
+        return [
+            'date' => substr($created, 0, 10),
+            'time' => substr($created, 11, 8),
+            'annulled' => !empty($document['annulled']),
+            'amount' => round(($creditNote ? -1 : 1) * (float) ($document['total'] ?? 0), 2),
+            'invoices' => $creditNote ? 0 : 1,
+            'cost_center' => (int) ($document['cost_center'] ?? 0),
+            'warehouses' => collect($document['items'] ?? [])->pluck('warehouse.id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all(),
+        ];
+    }
+
+    /**
+     * Guarda las ventas de los días que otro proceso ya descargó completos (todas las tiendas, facturas y notas crédito).
+     *
+     * @param array<int,array> $documents documentos pasados por summarize()
+     * @param string           $startedAt cuándo empezó la descarga: lo que se vendió después todavía no está
+     */
+    public function storeDays(string $from, string $to, array $documents, string $startedAt): void
+    {
+        $byDate = collect($documents)->groupBy('date');
+
+        for ($day = Carbon::parse($from)->startOfDay(); $day->toDateString() <= min($to, now()->toDateString()); $day->addDay()) {
+            $date = $day->toDateString();
+            $saved = $this->store()->get(self::DAY_PREFIX . $date);
+
+            // No se pisa una consulta más reciente del tablero ni un mes ya cerrado
+            if ($this->hasMonth(substr($date, 0, 7)) || ($saved && $saved['updated_at'] >= $startedAt)) {
+                continue;
+            }
+
+            $this->storeDay($date, $this->movements(($byDate[$date] ?? collect())->all(), $date), $startedAt);
+        }
+    }
+
+    private function storeDay(string $date, array $movements, string $startedAt): array
+    {
+        $data = ['updated_at' => $startedAt, 'movements' => $movements];
+        $this->store()->put(self::DAY_PREFIX . $date, $data, now()->addDays(self::DAY_TTL_DAYS));
+
+        return $data;
+    }
+
+    private function movements(array $documents, string $date): array
+    {
+        $documents = array_filter($documents, fn ($document) => $document['date'] === $date && !$document['annulled']);
+        $stores = $this->storesByCostCenter($documents);
+
+        return collect($documents)
+            ->map(fn ($document) => [
+                $document['time'],
+                // Con productos de varias bodegas (ej. una devolución de un par de otra tienda), cuenta para la tienda que hizo el documento
+                count($document['warehouses']) === 1 ? $document['warehouses'][0] : ($stores[$document['cost_center']] ?? $document['warehouses'][0] ?? 0),
+                $document['amount'],
+                $document['invoices'],
+            ])
+            ->sortBy(0)
+            ->values()
+            ->all();
+    }
+
+    /** Bodega con la que más factura cada centro de costo en el día. */
+    private function storesByCostCenter(array $documents): array
+    {
+        return collect($documents)
+            ->filter(fn ($document) => $document['cost_center'] && count($document['warehouses']) === 1)
+            ->groupBy('cost_center')
+            ->map(fn ($group) => $group->countBy(fn ($document) => $document['warehouses'][0])->sortDesc()->keys()->first())
+            ->all();
+    }
+
+    private function store(): Repository
+    {
+        return Cache::store(config('siigo.sales_compliance.sales_store'));
+    }
+}

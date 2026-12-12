@@ -86,6 +86,8 @@
         .icon-pendientes { background: #0d9488; }
         .icon-documentos { background: #65a30d; }
         .icon-clientes { background: #0d9488; }
+        .icon-cumplimiento { background: #15803d; }
+        .icon-presupuesto { background: #b45309; }
         .icon-traslado-recepcion { background: #a21caf; }
 
         .report-body {
@@ -138,6 +140,8 @@
         .report-card:has(.icon-pendientes) .report-action { color: #0d9488; }
         .report-card:has(.icon-documentos) .report-action { color: #65a30d; }
         .report-card:has(.icon-clientes) .report-action { color: #0d9488; }
+        .report-card:has(.icon-cumplimiento) .report-action { color: #15803d; }
+        .report-card:has(.icon-presupuesto) .report-action { color: #b45309; }
         .report-card:has(.icon-traslado-recepcion) .report-action { color: #a21caf; }
 
         .report-action svg {
@@ -503,6 +507,48 @@
             <div class="report-footer">
                 <span class="report-action">
                     Consultar clientes
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </span>
+            </div>
+        </a>
+
+        <a href="{{ route('siigo.sales_compliance_access') }}" class="report-card">
+            <div class="report-icon icon-cumplimiento">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M3 3v18h18"/>
+                    <path d="M7 15l4-4 3 3 5-6"/>
+                </svg>
+            </div>
+            <div class="report-body">
+                <div class="report-title">Cumplimiento de Ventas</div>
+                <div class="report-desc">Mira cómo va cada tienda frente a su presupuesto del día, con los cortes de 12, 2, 4, 6 y cierre.</div>
+            </div>
+            <div class="report-footer">
+                <span class="report-action">
+                    Ver cumplimiento
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </span>
+            </div>
+        </a>
+
+        <a href="{{ route('siigo.sales_budget_access') }}" class="report-card">
+            <div class="report-icon icon-presupuesto">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="4" width="18" height="17" rx="2"/>
+                    <path d="M3 10h18"/>
+                    <path d="M8 2v4"/>
+                    <path d="M16 2v4"/>
+                    <path d="M12 13v5"/>
+                    <path d="M9.5 15.5h5"/>
+                </svg>
+            </div>
+            <div class="report-body">
+                <div class="report-title">Presupuesto de Ventas</div>
+                <div class="report-desc">Descarga la plantilla con las ventas del año anterior y carga el presupuesto del mes por tienda.</div>
+            </div>
+            <div class="report-footer">
+                <span class="report-action">
+                    Cargar presupuesto
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </span>
             </div>

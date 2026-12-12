@@ -17,6 +17,8 @@ use App\Http\Controllers\Integration\SearchDocumentSiigoController;
 use App\Http\Controllers\Integration\CustomerSalesSiigoController;
 use App\Http\Controllers\Integration\TransferApprovalSiigoController;
 use App\Http\Controllers\Integration\EffiSyncSiigoController;
+use App\Http\Controllers\Integration\SalesBudgetSiigoController;
+use App\Http\Controllers\Integration\SalesComplianceSiigoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -106,6 +108,21 @@ Route::post('/siigo/transfer_approval/confirm', [TransferApprovalSiigoController
 
 Route::get('/siigo/customer_sales', [CustomerSalesSiigoController::class, 'customer_sales'])->name('siigo.customer_sales');
 Route::post('/siigo/customer_sales/search', [CustomerSalesSiigoController::class, 'customer_sales_search'])->name('siigo.customer_sales_search');
+
+// Cumplimiento del presupuesto de ventas (tablero) y carga del presupuesto: solo con enlace firmado de 24 horas
+Route::get('/siigo/sales_compliance/access', [SalesComplianceSiigoController::class, 'sales_compliance_access'])->name('siigo.sales_compliance_access');
+Route::post('/siigo/sales_compliance/access', [SalesComplianceSiigoController::class, 'sales_compliance_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_compliance_send_access_link');
+Route::get('/siigo/sales_compliance', [SalesComplianceSiigoController::class, 'sales_compliance'])->middleware('signed')->name('siigo.sales_compliance');
+Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores')->name('siigo.sales_compliance_data');
+
+Route::get('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_access'])->name('siigo.sales_budget_access');
+Route::post('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_budget_send_access_link');
+Route::get('/siigo/sales_budget', [SalesBudgetSiigoController::class, 'sales_budget'])->middleware('signed')->name('siigo.sales_budget');
+Route::get('/siigo/sales_budget/status', [SalesBudgetSiigoController::class, 'sales_budget_status'])->middleware('signed:month')->name('siigo.sales_budget_status');
+Route::post('/siigo/sales_budget/sync', [SalesBudgetSiigoController::class, 'sales_budget_sync'])->middleware(['signed:month', 'throttle:10,1'])->name('siigo.sales_budget_sync');
+Route::get('/siigo/sales_budget/template', [SalesBudgetSiigoController::class, 'sales_budget_template'])->middleware('signed:month,warehouse')->name('siigo.sales_budget_template');
+Route::post('/siigo/sales_budget/preview', [SalesBudgetSiigoController::class, 'sales_budget_preview'])->middleware('signed')->name('siigo.sales_budget_preview');
+Route::post('/siigo/sales_budget/confirm', [SalesBudgetSiigoController::class, 'sales_budget_confirm'])->middleware('signed')->name('siigo.sales_budget_confirm');
 
 Route::get('/siigo/search_document', [SearchDocumentSiigoController::class, 'search_document'])->name('siigo.search_document');
 Route::get('/siigo/search_document/search', [SearchDocumentSiigoController::class, 'search_document_search'])->name('siigo.search_document_search');

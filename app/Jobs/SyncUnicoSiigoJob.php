@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Mail\SyncUnicoSiigoMail;
 use App\Services\Siigo\SiigoClient;
+use App\Services\Siigo\SiigoSalesCacheService;
 use App\Services\Siigo\SyncUnicoRunLog;
 use Carbon\Carbon;
 use Exception;
@@ -30,6 +31,9 @@ class SyncUnicoSiigoJob implements ShouldQueue
         'detalle_rechazadas' => [],
     ];
 
+    /** Resumen de las ventas de todas las tiendas, para el tablero de cumplimiento (no se envía a Único). */
+    private array $sales_documents = [];
+
     public function __construct(public array $params)
     {
         $this->onQueue('sync-unico');
@@ -38,6 +42,7 @@ class SyncUnicoSiigoJob implements ShouldQueue
     public function handle(): void
     {
         try {
+            $started_at = now()->toDateTimeString();
             $token_siigo = $this->auth_siigo();
             $token_unico = $this->auth_unico();
 
@@ -46,6 +51,8 @@ class SyncUnicoSiigoJob implements ShouldQueue
                 $this->invoices_siigo($token_siigo, $token_unico, $this->params),
                 $this->invoices_siigo($token_siigo, $token_unico, $this->params, true)
             );
+
+            $this->cache_sales($started_at);
 
             $grouped = collect($invoices)
                 ->groupBy('mall_id')
@@ -104,6 +111,32 @@ class SyncUnicoSiigoJob implements ShouldQueue
         }
     }
 
+    /**
+     * Siigo ya entregó las ventas de todas las tiendas: se aprovechan para el tablero de cumplimiento y el acumulado del mes,
+     * sin consultarlas otra vez. Solo con días completos y sin otros filtros; un fallo aquí nunca afecta el envío a Único.
+     */
+    private function cache_sales(string $started_at): void
+    {
+        try {
+            $filters = array_filter(
+                array_diff_key($this->params, array_flip(['page_size', 'source', 'run_id'])),
+                fn ($value) => $value !== null && $value !== ''
+            );
+            $start = Carbon::parse($filters['created_start'] ?? null);
+            $end = Carbon::parse($filters['created_end'] ?? null);
+
+            if (array_diff(array_keys($filters), ['created_start', 'created_end', 'page']) || (int) ($filters['page'] ?? 1) !== 1
+                || !isset($filters['created_start'], $filters['created_end'])
+                || $start->format('H:i:s') !== '00:00:00' || $end->format('H:i:s') !== '23:59:59') {
+                return;
+            }
+
+            app(SiigoSalesCacheService::class)->storeDays($start->toDateString(), $end->toDateString(), $this->sales_documents, $started_at);
+        } catch (\Throwable $e) {
+            Log::warning('No se pudieron guardar las ventas de SyncUnicoSiigoJob para el tablero', ['error' => $e->getMessage()]);
+        }
+    }
+
     private function auth_siigo(): string
     {
         return app(SiigoClient::class)->token();
@@ -149,6 +182,10 @@ class SyncUnicoSiigoJob implements ShouldQueue
             }
 
             $data = $response->json();
+
+            foreach ($data['results'] as $document) {
+                $this->sales_documents[] = app(SiigoSalesCacheService::class)->summarize($document, $credit_notes);
+            }
 
             $processedInvoices = $this->process_invoices($data['results'], $credit_notes);
 

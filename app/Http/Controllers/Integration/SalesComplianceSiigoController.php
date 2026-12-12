@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Http\Controllers\Integration;
+
+use App\Http\Controllers\Controller;
+use App\Http\Controllers\Integration\Concerns\SendsAccessLink;
+use App\Http\Requests\Integration\SalesCompliance\DataRequest;
+use App\Http\Requests\Integration\SalesCompliance\SendAccessLinkRequest;
+use App\Mail\SalesComplianceAccessLinkMail;
+use App\Services\SalesBudget\SalesComplianceService;
+use Carbon\Carbon;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\URL;
+
+/** Tablero de cumplimiento del presupuesto de ventas por tienda. Entra quien tenga el enlace firmado (24 horas). */
+class SalesComplianceSiigoController extends Controller
+{
+    use SendsAccessLink;
+
+    public function __construct(private SalesComplianceService $compliance)
+    {
+    }
+
+    public function sales_compliance_access()
+    {
+        return view('integration.sales_compliance.access');
+    }
+
+    public function sales_compliance_send_access_link(SendAccessLinkRequest $request)
+    {
+        // Cualquier correo de la empresa puede ver el tablero: el enlace solo le llega a quien de verdad tiene ese buzón
+        $email = strtolower(trim($request->validated('email')));
+        $allowed = str_ends_with($email, '@' . config('siigo.mail.domain')) ? [$email] : [];
+
+        return $this->sendAccessLink(
+            $request,
+            $allowed,
+            'siigo.sales_compliance',
+            'cumplimiento de ventas',
+            fn (string $url) => new SalesComplianceAccessLinkMail($url)
+        );
+    }
+
+    public function sales_compliance(Request $request)
+    {
+        // Los datos se piden aparte, con un enlace firmado que vence a la misma hora que el de la página
+        $dataUrl = URL::temporarySignedRoute('siigo.sales_compliance_data', Carbon::createFromTimestamp((int) $request->query('expires')));
+
+        return view('integration.sales_compliance.index', [
+            'dataUrl' => $dataUrl,
+            'today' => now()->toDateString(),
+            'refreshMinutes' => config('siigo.sales_compliance.refresh_minutes'),
+        ]);
+    }
+
+    public function sales_compliance_data(DataRequest $request)
+    {
+        // La primera consulta de un día recorre todas sus facturas en Siigo
+        set_time_limit(600);
+
+        try {
+            $stores = array_map('intval', array_filter(explode(',', (string) $request->validated('stores'))));
+
+            return response()->json($this->compliance->day($request->validated('date'), $stores));
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'No se pudieron consultar las ventas en Siigo. Inténtalo de nuevo en unos minutos.'], 503);
+        }
+    }
+}
