@@ -55,7 +55,7 @@ class SalesBudgetTemplateService
 
     /**
      * @return array<int,array{id:int,name:string,total:float,has_history:bool,days:array}> una entrada por tienda; cada día trae
-     *         base_date, sales, percent (null si se calcula en el Excel), same_weekday (porcentaje) y date
+     *         base_date, sales, percent (null si se calcula en el Excel) y date
      */
     public function build(string $month): array
     {
@@ -91,13 +91,11 @@ class SalesBudgetTemplateService
             // Un día que no existió el año anterior (29 de febrero) toma el promedio del mes
             $mean = $sum > 0 ? $sum / $base->daysInMonth : 1;
 
-            $sameWeekday = [];
             $days = [];
 
             for ($day = 1; $day <= $target->daysInMonth; $day++) {
                 $date = $target->copy()->day($day);
                 $baseDate = $day <= $base->daysInMonth ? $base->copy()->day($day)->toDateString() : null;
-                $sameWeekday[$day] = $sum > 0 ? ($weights[$this->sameWeekday($date, $base)] ?? 0) : 1;
 
                 $days[$day] = [
                     'date' => $date->toDateString(),
@@ -108,12 +106,10 @@ class SalesBudgetTemplateService
             }
 
             $weightSum = array_sum(array_column($days, 'weight'));
-            $weekdaySum = array_sum($sameWeekday);
 
-            foreach ($days as $day => &$row) {
+            foreach ($days as &$row) {
                 // Con historia el porcentaje se calcula en el Excel sobre la venta; sin ella va el promedio ya escrito
                 $row['percent'] = $hasHistory && $row['base_date'] ? null : ($weightSum > 0 ? $row['weight'] / $weightSum : 0);
-                $row['same_weekday'] = $weekdaySum > 0 ? $sameWeekday[$day] / $weekdaySum : 0;
                 unset($row['weight']);
             }
             unset($row);
@@ -128,21 +124,5 @@ class SalesBudgetTemplateService
         }
 
         return $stores;
-    }
-
-    /** El mismo día de la semana un año antes (52 semanas), sin salirse del mes. */
-    private function sameWeekday(Carbon $date, Carbon $base): string
-    {
-        $same = $date->copy()->subWeeks(52);
-
-        while ($same->format('Y-m') > $base->format('Y-m')) {
-            $same->subWeek();
-        }
-
-        while ($same->format('Y-m') < $base->format('Y-m')) {
-            $same->addWeek();
-        }
-
-        return $same->toDateString();
     }
 }

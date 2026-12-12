@@ -51,7 +51,7 @@ class SalesBudgetTotalsExport implements FromArray, WithColumnWidths, WithEvents
                 $store['total'],
                 null,
                 "=IF(OR(C{$r}<=0,D{$r}=\"\"),\"\",D{$r}/C{$r}-1)",
-                "=SUMIF({$days}\$A\$2:\$A\${$lastDay},B{$r},{$days}\$K\$2:\$K\${$lastDay})",
+                "=SUMIF({$days}\$A\$2:\$A\${$lastDay},B{$r},{$days}\$J\$2:\$J\${$lastDay})",
             ];
         }
 

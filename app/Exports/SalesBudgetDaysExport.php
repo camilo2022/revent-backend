@@ -32,7 +32,7 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
         $year = substr($this->month, 0, 4);
 
         return [
-            'bodega', "fecha_{$before}", "dia_{$before}", "venta_{$before}", "porcentaje_{$before}", 'porcentaje_mismo_dia_semana',
+            'bodega', "fecha_{$before}", "dia_{$before}", "venta_{$before}", "porcentaje_{$before}",
             "fecha_{$year}", "dia_{$year}", 'porcentaje_nuevo', 'porcentaje_final', 'presupuesto_dia',
         ];
     }
@@ -44,7 +44,7 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
 
     public function columnWidths(): array
     {
-        return ['A' => 30, 'B' => 13, 'C' => 12, 'D' => 18, 'E' => 17, 'F' => 18, 'G' => 13, 'H' => 12, 'I' => 17, 'J' => 17, 'K' => 18];
+        return ['A' => 30, 'B' => 13, 'C' => 12, 'D' => 18, 'E' => 17, 'F' => 13, 'G' => 12, 'H' => 17, 'I' => 17, 'J' => 18];
     }
 
     public function array(): array
@@ -52,7 +52,7 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
         $end = $this->lastRow();
         $range = fn (string $column) => "\${$column}\$2:\${$column}\${$end}";
         // Peso de los días de la misma tienda que no tienen porcentaje escrito
-        $free = fn (int $row) => "SUMPRODUCT(({$range('A')}=A{$row})*(1-ISNUMBER({$range('I')}))*{$range('E')})";
+        $free = fn (int $row) => "SUMPRODUCT(({$range('A')}=A{$row})*(1-ISNUMBER({$range('H')}))*{$range('E')})";
         $totals = "'" . SalesBudgetTotalsExport::TITLE . "'!";
         $lastStore = count($this->stores) + 1;
         $rows = [];
@@ -71,13 +71,12 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
                     $day['sales'],
                     // Con historia, el peso del día sobre el total de la tienda; sin ella, el promedio de las demás tiendas
                     $day['percent'] ?? "=IF(SUMIF({$range('A')},A{$r},{$range('D')})<=0,0,MAX(0,D{$r})/SUMIF({$range('A')},A{$r},{$range('D')}))",
-                    $day['same_weekday'],
                     Date::PHPToExcel($date),
                     $date->locale('es')->dayName,
                     null,
                     // Lo escrito manda; los demás días se reparten lo que falta para llegar al 100%
-                    "=IF(ISNUMBER(I{$r}),I{$r},IF({$free($r)}<=0,0,E{$r}*(1-SUMIF({$range('A')},A{$r},{$range('I')}))/{$free($r)}))",
-                    "=ROUND(J{$r}*SUMIF({$totals}\$B\$2:\$B\${$lastStore},A{$r},{$totals}\$D\$2:\$D\${$lastStore}),0)",
+                    "=IF(ISNUMBER(H{$r}),H{$r},IF({$free($r)}<=0,0,E{$r}*(1-SUMIF({$range('A')},A{$r},{$range('H')}))/{$free($r)}))",
+                    "=ROUND(I{$r}*SUMIF({$totals}\$B\$2:\$B\${$lastStore},A{$r},{$totals}\$D\$2:\$D\${$lastStore}),0)",
                 ];
             }
         }
@@ -92,15 +91,15 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
                 $sheet = $event->sheet->getDelegate();
                 $end = $this->lastRow();
 
-                foreach (['B', 'G'] as $column) {
+                foreach (['B', 'F'] as $column) {
                     $sheet->getStyle("{$column}2:{$column}{$end}")->getNumberFormat()->setFormatCode('dd/mm/yyyy');
                 }
 
-                foreach (['D', 'K'] as $column) {
+                foreach (['D', 'J'] as $column) {
                     $sheet->getStyle("{$column}2:{$column}{$end}")->getNumberFormat()->setFormatCode('$ #,##0');
                 }
 
-                foreach (['E', 'F', 'I', 'J'] as $column) {
+                foreach (['E', 'H', 'I'] as $column) {
                     $sheet->getStyle("{$column}2:{$column}{$end}")->getNumberFormat()->setFormatCode('0.00%');
                 }
 
@@ -117,11 +116,11 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
                     ->setPrompt('Escríbelo solo si quieres cambiar este día. Los demás se ajustan solos para sumar 100%.')
                     ->setFormula1('0')
                     ->setFormula2('1');
-                $sheet->setDataValidation("I2:I{$end}", $percent);
+                $sheet->setDataValidation("H2:H{$end}", $percent);
 
-                SalesBudgetStyle::header($sheet, 'K');
-                SalesBudgetStyle::input($sheet, "I2:I{$end}");
-                $sheet->setAutoFilter("A1:K{$end}");
+                SalesBudgetStyle::header($sheet, 'J');
+                SalesBudgetStyle::input($sheet, "H2:H{$end}");
+                $sheet->setAutoFilter("A1:J{$end}");
             },
         ];
     }

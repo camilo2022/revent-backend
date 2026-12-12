@@ -412,7 +412,7 @@ class SalesComplianceTest extends TestCase
         $path = $this->template(function ($totals, $days) {
             $totals->setCellValue('D2', 30000001);
             $totals->setCellValue('D3', 31000000);
-            $days->setCellValue('I2', 0.5);
+            $days->setCellValue('H2', 0.5);
         });
 
         $result = app(SalesBudgetImportService::class)->read($path);
@@ -429,13 +429,32 @@ class SalesComplianceTest extends TestCase
         $this->assertEqualsWithDelta(31 / 496, $result['stores'][24]['days']['2027-01-31']['percent'], 0.00001);
     }
 
+    public function test_las_columnas_se_leen_por_el_encabezado_y_no_por_la_letra(): void
+    {
+        $fill = function ($totals, $days) {
+            $totals->setCellValue('D2', 30000001);
+            $totals->setCellValue('D3', 31000000);
+            $days->setCellValue('H2', 0.5);
+        };
+        $old = function ($totals, $days) use ($fill) {
+            $fill($totals, $days);
+            $days->insertNewColumnBefore('F');
+            $days->setCellValue('F1', 'porcentaje_mismo_dia_semana');
+            $days->setCellValue('F2', 0.0281);
+        };
+        $import = app(SalesBudgetImportService::class);
+
+        $this->assertNotContains('porcentaje_mismo_dia_semana', IOFactory::load($this->template($fill))->getSheetByName('dias')->rangeToArray('A1:K1')[0]);
+        $this->assertSame($import->read($this->template($fill)), $import->read($this->template($old)));
+    }
+
     public function test_avisa_los_errores_y_no_guarda(): void
     {
         $path = $this->template(function ($totals, $days) {
             $totals->setCellValue('D2', 1000);
             $totals->setCellValue('B3', '3-ALEGRA');
-            $days->setCellValue('I2', 0.7);
-            $days->setCellValue('I3', 0.7);
+            $days->setCellValue('H2', 0.7);
+            $days->setCellValue('H3', 0.7);
         });
 
         $errors = implode(' ', app(SalesBudgetImportService::class)->read($path)['errors']);

@@ -156,7 +156,7 @@ class StoreBudgetTest extends TestCase
         $this->syncJanuary();
         $file = $this->filled(3, function ($totals, $days) {
             $totals->setCellValue('D2', 30000001);
-            $days->setCellValue('I2', 0.5);
+            $days->setCellValue('H2', 0.5);
         });
 
         $this->upload(3, $file)->assertStatus(201)->assertJsonPath('message', 'Presupuesto de 2027-01 guardado.')->assertJsonPath('data.budget.value', 30000001);

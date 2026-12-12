@@ -127,7 +127,6 @@
             <li>Solo se escribe en las columnas <strong>amarillas</strong>.</li>
             <li><strong>Hoja presupuesto:</strong> escribe el total del mes de cada tienda. Si una no lleva presupuesto, borra su fila.</li>
             <li><strong>Hoja dias:</strong> escribe "porcentaje_nuevo" solo en los días que quieras cambiar. Los demás se ajustan solos para sumar 100%.</li>
-            <li>"porcentaje_mismo_dia_semana" es una ayuda: compara sábado con sábado y domingo con domingo.</li>
         </ul>
     </div>
 

@@ -129,6 +129,18 @@ class SalesBudgetImportService
     {
         $days = [];
         $errors = [];
+        [$year, $before] = [(int) substr($month, 0, 4), (int) substr($month, 0, 4) - 1];
+        // Las columnas se buscan por el nombre del encabezado, no por la letra
+        $headings = array_flip(array_filter($sheet->rangeToArray('A1:' . $sheet->getHighestDataColumn() . '1', null, false, false, true)[1]));
+        $columns = [];
+
+        foreach (['date' => "fecha_{$year}", 'sales' => "venta_{$before}", 'weight' => "porcentaje_{$before}", 'new' => 'porcentaje_nuevo', 'final' => 'porcentaje_final'] as $key => $heading) {
+            if (!isset($headings[$heading])) {
+                return [[], ["Hoja dias: falta la columna \"{$heading}\". Usa la plantilla de {$month} que se descarga aquí."]];
+            }
+
+            $columns[$key] = $headings[$heading];
+        }
 
         for ($r = 2; $r <= $sheet->getHighestDataRow(); $r++) {
             $warehouse = trim((string) $sheet->getCell("A{$r}")->getValue());
@@ -139,7 +151,7 @@ class SalesBudgetImportService
                 continue;
             }
 
-            $serial = $this->number($sheet->getCell("G{$r}"));
+            $serial = $this->number($sheet->getCell("{$columns['date']}{$r}"));
             $date = $serial ? Carbon::instance(Date::excelToDateTimeObject($serial))->toDateString() : null;
 
             if (!$date || substr($date, 0, 7) !== $month) {
@@ -153,7 +165,7 @@ class SalesBudgetImportService
             }
 
             // También vale si escribieron el porcentaje encima de la fórmula de "porcentaje_final"
-            $fixed = $this->number($sheet->getCell("I{$r}")) ?? $this->typed($sheet->getCell("J{$r}"));
+            $fixed = $this->number($sheet->getCell("{$columns['new']}{$r}")) ?? $this->typed($sheet->getCell("{$columns['final']}{$r}"));
 
             if ($fixed !== null && ($fixed < 0 || $fixed > 1)) {
                 $errors[] = "Hoja dias, fila {$r}: el porcentaje de {$warehouse} debe estar entre 0% y 100%.";
@@ -161,8 +173,8 @@ class SalesBudgetImportService
             }
 
             $days[$id][$date] = [
-                'sales' => max(0, $this->number($sheet->getCell("D{$r}")) ?? 0),
-                'weight' => $this->typed($sheet->getCell("E{$r}")),
+                'sales' => max(0, $this->number($sheet->getCell("{$columns['sales']}{$r}")) ?? 0),
+                'weight' => $this->typed($sheet->getCell("{$columns['weight']}{$r}")),
                 'fixed' => $fixed,
             ];
         }
