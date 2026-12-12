@@ -279,8 +279,9 @@
         if (value <= today) { date.value = value; load(); }
     };
 
-    // Imagen con todas las tiendas: se arma aparte, a un ancho fijo, para que salga igual desde PC o celular
-    const CAPTURE_WIDTH = 1440;
+    // Imagen con todas las tiendas: se arma aparte, para que salga igual desde PC o celular. Si en ese equipo la letra es más
+    // ancha (Mac, iPhone) o hay ventas de más cifras, la imagen se ensancha lo necesario: ninguna columna queda por fuera.
+    const CAPTURE_WIDTH = 1600;
     async function capture() {
         const sheets = await Promise.all([...document.querySelectorAll('link[rel=stylesheet]')].map((link) => fetch(link.href).then((r) => r.text())));
         const page = el('div', 'sc-shot' + (root.classList.contains('sc-short') ? ' sc-short' : ''));
@@ -299,15 +300,18 @@
             doc.head.append(style);
             doc.body.style.margin = 0;
             doc.body.append(doc.adoptNode(page));
+            const missing = page.querySelector('.sc-table').offsetWidth - page.querySelector('.sc-scroll').clientWidth;
+            const width = CAPTURE_WIDTH + (missing > 0 ? missing + 24 : 0);
+            frame.style.width = width + 'px';
             const height = Math.ceil(page.getBoundingClientRect().height);
             page.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
             page.prepend(style);
-            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${CAPTURE_WIDTH}" height="${height}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(page)}</foreignObject></svg>`;
+            const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${new XMLSerializer().serializeToString(page)}</foreignObject></svg>`;
             const image = new Image();
             image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
             await image.decode();
             const canvas = el('canvas');
-            canvas.width = CAPTURE_WIDTH * 2;
+            canvas.width = width * 2;
             canvas.height = height * 2;
             const context = canvas.getContext('2d');
             context.scale(2, 2);

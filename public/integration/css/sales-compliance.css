@@ -1,5 +1,5 @@
 /* Tablero de cumplimiento de ventas por tienda */
-.sc-wrap { max-width: 1480px; margin: 0 auto; color: #111827; }
+.sc-wrap { max-width: 1600px; margin: 0 auto; color: #111827; }
 .sc-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.1rem; }
 .sc-head h1 { font-size: 1.45rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
 .sc-head p { margin: .2rem 0 0; font-size: .85rem; color: #6b7280; }
@@ -131,7 +131,7 @@
     .sc-ranges td { padding: .3rem .5rem; font-weight: 600; }
     .sc-ranges td:first-child { font-weight: 700; }
 }
-@media (min-width: 1101px) and (max-width: 1400px) {
+@media (min-width: 1101px) and (max-width: 1560px) {
     .sc-table, .sc-cell strong, .sc-table td .sc-diff { font-size: .76rem; }
     .sc-table td .sc-money { font-size: .78rem; }
     .sc-table td, .sc-table td.cut, .sc-table th { padding-left: .3rem; padding-right: .3rem; }
@@ -146,7 +146,7 @@
 .sc-capture:disabled { opacity: .75; cursor: default; }
 
 /* Imagen para compartir */
-.sc-shot { padding: 22px; background: #f3f4f6; color: #111827; font-family: 'Segoe UI', system-ui, sans-serif; line-height: 1.5; }
+.sc-shot { padding: 22px; background: #f3f4f6; color: #111827; font-family: 'Segoe UI', Arial, sans-serif; line-height: 1.5; letter-spacing: 0; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .sc-shot-head { margin-bottom: .8rem; }
 .sc-shot-head h1 { margin: 0; font-size: 1.5rem; }
 .sc-shot-head p { margin: .1rem 0 0; font-size: .9rem; color: #4b5563; }
