@@ -93,6 +93,8 @@ return [
         'retries' => 5,
         'retry_sleep_ms' => 10000,
         'page_pause_us' => 500000,
+        // Segundos máximos para descargar cada imagen remota de un PDF. Sin esto dompdf espera para siempre y cuelga el worker.
+        'pdf_image_timeout' => 15,
     ],
 
     /*

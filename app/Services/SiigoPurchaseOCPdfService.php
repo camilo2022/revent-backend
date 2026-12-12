@@ -50,7 +50,9 @@ class SiigoPurchaseOCPdfService
             ->setOptions([
                 'isRemoteEnabled' => true,
                 'dpi'             => 135,
-            ]);
+            ])
+            // Va después de setOptions (que reemplaza las opciones): si una imagen no responde, el PDF sale sin ella
+            ->setHttpContext(['http' => ['timeout' => config('siigo.http.pdf_image_timeout')]]);
     }
 
     /**
