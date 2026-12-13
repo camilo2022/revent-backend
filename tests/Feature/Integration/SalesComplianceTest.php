@@ -257,6 +257,30 @@ class SalesComplianceTest extends TestCase
         $this->assertNull($day['stores'][0]['cuts'][2]);
     }
 
+    public function test_a_las_10_de_la_noche_la_meta_es_el_100_y_las_ventas_siguen_sumando(): void
+    {
+        $this->budget('2026-12-11', [3 => 1000]);
+        $this->siigo(['2026-12-11' => [['17:00:00', 700, [3]], ['21:30:00', 100, [3]], ['22:40:00', 150, [3]]]]);
+        $day = fn (string $at) => [$this->travelTo($at), app(SalesComplianceService::class)->day('2026-12-11')][1];
+
+        // A las 8 va en la mitad del último tramo (70% a 100%)
+        $this->assertEquals(85, $day('2026-12-11 20:00:00')['cuts'][4]['expected']);
+
+        $ten = $day('2026-12-11 22:00:00');
+        $this->assertEquals([100, 800, 1000], [$ten['cuts'][4]['expected'], $ten['stores'][0]['total'], $ten['stores'][0]['budget_now']]);
+
+        // Después de las 10 la meta no sube más, pero lo vendido sigue contando en el cierre
+        $late = $day('2026-12-11 23:00:00');
+        $this->assertSame('en curso', $late['cuts'][4]['state']);
+        $this->assertEquals([100, 950, 950, 95], [$late['cuts'][4]['expected'], $late['stores'][0]['total'], $late['stores'][0]['cuts'][4]['amount'], $late['stores'][0]['percent']]);
+        $this->assertSame(['12 PM', '2 PM', '4 PM', '6 PM', 'Cierre'], array_column($late['color_ranges'], 'label'));
+
+        // Al otro día queda cerrado con todo lo vendido
+        $closed = $day('2026-12-12 09:00:00');
+        $this->assertSame('cerrado', $closed['cuts'][4]['state']);
+        $this->assertEquals(950, $closed['stores'][0]['cuts'][4]['amount']);
+    }
+
     public function test_se_actualiza_en_minutos_exactos_aunque_se_haya_consultado_hace_un_momento(): void
     {
         $this->budget('2026-12-11', [3 => 1000]);

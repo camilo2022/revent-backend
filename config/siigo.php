@@ -305,14 +305,14 @@ return [
         ],
 
         // Porcentaje del presupuesto del día que se debe llevar a cada hora; entre una y otra sube en línea recta.
-        // El cierre no tiene hora fija: cuenta todo lo que se venda hasta la medianoche.
+        // La última es la del cierre: ahí ya se debe llevar el 100%, pero lo que se venda después sigue sumando hasta la medianoche.
         'schedule' => [
             '07:00' => 0, // apertura de las tiendas
             '12:00' => 15,
             '14:00' => 30,
             '16:00' => 45,
             '18:00' => 70,
-            '24:00' => 100,
+            '22:00' => 100,
         ],
 
         // Colores: qué tanto de lo esperado a esa hora se lleva: azul, verde, naranja, amarillo y, por debajo, rojo.

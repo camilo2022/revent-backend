@@ -130,9 +130,12 @@ class SalesComplianceService
         // Antes de abrir no hay ningún corte corriendo
         $running = strcmp($clock, $this->opening() . ':00') < 0;
         $before = 0.0;
+        $closing = array_key_last(config('siigo.sales_compliance.schedule'));
 
         foreach (array_slice(config('siigo.sales_compliance.schedule'), 1, null, true) as $hour => $percent) {
-            $done = strcmp("{$hour}:00", $clock) <= 0;
+            // El cierre sigue en curso después de su hora: la meta ya es el 100%, pero las ventas suman hasta la medianoche
+            $until = $hour === $closing ? '24:00:00' : "{$hour}:00";
+            $done = strcmp($until, $clock) <= 0;
             $state = $done ? 'cerrado' : ($running ? 'pendiente' : 'en curso');
             $running = $running || !$done;
 
@@ -140,9 +143,9 @@ class SalesComplianceService
 
             $cuts[] = [
                 'key' => $hour,
-                'label' => $hour === '24:00' ? 'Cierre' : Carbon::createFromFormat('H:i', $hour)->format('g A'),
+                'label' => $hour === $closing ? 'Cierre' : Carbon::createFromFormat('H:i', $hour)->format('g A'),
                 'state' => $state,
-                'until' => $done ? "{$hour}:00" : $clock,
+                'until' => $done ? $until : $clock,
                 'expected' => round($expected, 2),
                 // Puntos que tocaban en este tramo (null si apenas empieza)
                 'segment' => $expected - $before >= ($percent - $before) * self::MIN_SEGMENT ? $expected - $before : null,
@@ -161,7 +164,8 @@ class SalesComplianceService
 
         foreach ($cuts as $cut) {
             // El corte en curso se muestra con la meta de esta hora y también con la del corte completo
-            if ($cut['state'] === 'en curso' && $cut['segment']) {
+            // (pasada la hora del cierre son la misma)
+            if ($cut['state'] === 'en curso' && $cut['segment'] && $cut['expected'] < config('siigo.sales_compliance.schedule')[$cut['key']]) {
                 $ranges[] = ['label' => 'Ahora (' . substr($cut['until'], 0, 5) . ')', 'now' => true] + $this->minimums($cut['expected']);
             }
 
