@@ -231,6 +231,7 @@ return [
     | max_wait    : segundos que se espera cada petición antes de mostrar la copia (solo si hay copia guardada)
     | auth_wait   : segundos que se espera la autenticación al comprobar si Siigo responde
     | retry_after : segundos en que no se vuelve a llamar a Siigo después de comprobar que está caído
+    | pause_ms    : pausa del job entre un proveedor y otro, para no gastar el límite de solicitudes de Siigo
     */
     'account_payable_copy' => [
         'path' => storage_path('app/private/accounts_payable'),
@@ -239,6 +240,7 @@ return [
         'max_wait' => 120,
         'auth_wait' => 15,
         'retry_after' => 45,
+        'pause_ms' => 1000,
     ],
 
     /*

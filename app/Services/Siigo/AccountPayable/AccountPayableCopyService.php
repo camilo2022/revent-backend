@@ -6,6 +6,7 @@ use App\Services\Siigo\SiigoClient;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 
 /**
  * Consultas de cuentas por pagar con respaldo: siempre van a Siigo y, solo si Siigo falla, devuelven lo guardado en la
@@ -24,6 +25,9 @@ class AccountPayableCopyService
 
     /** Proveedores seguidos con error tras los cuales se asume que Siigo se cayó y se deja para el siguiente intento. */
     private const MAX_CONSECUTIVE_FAILURES = 5;
+
+    /** Veces que se espera en una misma consulta cuando Siigo responde que se pasó el límite de solicitudes. */
+    private const MAX_WAITS = 12;
 
     public function __construct(
         private SiigoAccountPayableService $live,
@@ -209,11 +213,11 @@ class AccountPayableCopyService
      */
     public function sync(?Carbon $since = null): array
     {
-        $this->live->requireComplete = true;
+        $this->live->syncing = true;
 
-        $this->store->put(self::SETTINGS, $this->live->screenData());
+        $this->store->put(self::SETTINGS, $this->patiently(fn () => $this->live->screenData()));
 
-        $providers = $this->live->providers(false);
+        $providers = $this->patiently(fn () => $this->live->providers(false));
 
         if (!$providers) {
             throw new \RuntimeException('Siigo devolvió la lista de proveedores vacía.');
@@ -225,7 +229,7 @@ class AccountPayableCopyService
         $this->store->put(self::PAYMENTS, [
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
-            'rows' => $this->live->payments($from, $to),
+            'rows' => $this->patiently(fn () => $this->live->payments($from, $to)),
         ]);
 
         $synced = 0;
@@ -240,8 +244,10 @@ class AccountPayableCopyService
                 continue;
             }
 
+            Sleep::for(config('siigo.account_payable_copy.pause_ms'))->milliseconds();
+
             try {
-                $this->store->put($name, $this->live->providerDocuments($provider['MsThirdPartyID'], $accountId, false));
+                $this->store->put($name, $this->patiently(fn () => $this->live->providerDocuments($provider['MsThirdPartyID'], $accountId, false)));
                 $synced++;
                 $consecutive = 0;
             } catch (\Throwable $e) {
@@ -254,5 +260,24 @@ class AccountPayableCopyService
         }
 
         return ['providers' => count($providers), 'synced' => $synced, 'failed' => $failed];
+    }
+
+    /** Si Siigo frena por límite de solicitudes, espera lo que pide y repite la misma consulta; otro error sale de una vez. */
+    private function patiently(callable $query): mixed
+    {
+        for ($waits = 0; ; $waits++) {
+            try {
+                return $query();
+            } catch (\Throwable $e) {
+                $this->live->forgetSession();
+
+                if ($waits >= self::MAX_WAITS || !preg_match('/requests_limit|rate limit/i', $e->getMessage())) {
+                    throw $e;
+                }
+
+                $seconds = preg_match('/in (\d+) second/i', $e->getMessage(), $match) ? (int) $match[1] : 15;
+                Sleep::for(min($seconds, 120) + 2)->seconds();
+            }
+        }
     }
 }

@@ -33,11 +33,17 @@ class SiigoAccountPayableService
         'celular' => '3222792893',
     ];
 
+    /** Minutos que la copia nocturna usa la misma sesión de Siigo: iniciar una por proveedor pasa el límite de solicitudes. */
+    private const SYNC_SESSION_MINUTES = 10;
+
     /**
-     * Solo para la copia nocturna: un reporte que llega incompleto es un error y no reemplaza lo guardado.
-     * Las consultas de las pantallas no lo usan.
+     * Solo para la copia nocturna: un reporte que llega incompleto es un error (no reemplaza lo guardado) y la sesión de
+     * Siigo se reutiliza. Las consultas de las pantallas no lo usan.
      */
-    public bool $requireComplete = false;
+    public bool $syncing = false;
+
+    /** @var array{token:string, until:Carbon}|null */
+    private ?array $session = null;
 
     public function __construct(private SiigoClient $siigo)
     {
@@ -50,7 +56,7 @@ class SiigoAccountPayableService
     /** Datos para la pantalla principal. */
     public function screenData(): array
     {
-        $token = $this->siigo->token();
+        $token = $this->token();
 
         return [
             'type_receipt' => $this->typeReceipt($token, self::PAYMENT_RECEIPT_TYPE),
@@ -68,7 +74,7 @@ class SiigoAccountPayableService
     /** Pagos de todos los proveedores, tal como los entrega Siigo. */
     public function payments(Carbon $from, Carbon $to): array
     {
-        return $this->paymentsDocuments($this->siigo->token(), null, $from, $to);
+        return $this->paymentsDocuments($this->token(), null, $from, $to);
     }
 
     /** Agrupa por mes los pagos de un proveedor. */
@@ -99,7 +105,7 @@ class SiigoAccountPayableService
     /** Documentos por pagar del proveedor, enlazados con su compra y orden de compra. */
     public function providerDocuments(string $thirdPartyId, int $accountId, bool $allData): array
     {
-        $token = $this->siigo->token();
+        $token = $this->token();
 
         $provider = $this->provider($token, $thirdPartyId);
         Cache::forever($thirdPartyId, $provider);
@@ -163,7 +169,7 @@ class SiigoAccountPayableService
     /** Proveedores con saldo por pagar. */
     public function providers(bool $sync): array
     {
-        $token = $this->siigo->token();
+        $token = $this->token();
 
         $body = [
             'Id' => 5438,
@@ -658,6 +664,26 @@ class SiigoAccountPayableService
     // Llamadas a Siigo
     // ------------------------------------------------------------------
 
+    /** Las pantallas inician sesión en cada consulta, como siempre; la copia nocturna reutiliza la sesión unos minutos. */
+    private function token(): string
+    {
+        if (!$this->syncing) {
+            return $this->siigo->token();
+        }
+
+        if (!$this->session || now()->gte($this->session['until'])) {
+            $this->session = ['token' => $this->siigo->token(), 'until' => now()->addMinutes(self::SYNC_SESSION_MINUTES)];
+        }
+
+        return $this->session['token'];
+    }
+
+    /** Tras un error, la copia nocturna vuelve a iniciar sesión (pudo vencerse). */
+    public function forgetSession(): void
+    {
+        $this->session = null;
+    }
+
     private function ensureSuccessful(Response $response, string $message): void
     {
         if (!$response->successful()) {
@@ -1133,7 +1159,7 @@ class SiigoAccountPayableService
             $this->ensureSuccessful($response, $error);
 
             if ($total === null) {
-                if ($this->requireComplete && $response->json('totalCount') === null) {
+                if ($this->syncing && $response->json('totalCount') === null) {
                     throw new \RuntimeException($error . 'Siigo no informó el total de filas.');
                 }
 
@@ -1143,7 +1169,7 @@ class SiigoAccountPayableService
             $page = $response->json('data.Value.Table') ?? [];
 
             // El total de Siigo puede pasarse por unas filas, así que solo la última página puede venir vacía
-            if ($this->requireComplete && !$page && $total > 0 && ($skip === 0 || $skip + $take < $total)) {
+            if ($this->syncing && !$page && $total > 0 && ($skip === 0 || $skip + $take < $total)) {
                 throw new \RuntimeException($error . "llegó una página vacía (fila {$skip} de {$total}).");
             }
 

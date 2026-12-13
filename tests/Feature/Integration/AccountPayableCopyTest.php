@@ -13,6 +13,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -32,6 +33,11 @@ class AccountPayableCopyTest extends TestCase
 
     private int $calls = 0;
 
+    private int $logins = 0;
+
+    /** Inicios de sesión que Siigo rechaza por límite de solicitudes. */
+    private int $limited = 0;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -40,6 +46,7 @@ class AccountPayableCopyTest extends TestCase
         config(['siigo.account_payable_copy.path' => $this->path]);
 
         Carbon::setTestNow('2026-12-10 04:00:00');
+        Sleep::fake();
         Http::preventStrayRequests();
         Http::fake(fn (Request $request) => $this->respond($request));
     }
@@ -63,6 +70,14 @@ class AccountPayableCopyTest extends TestCase
         $url = $request->url();
 
         if (str_contains($url, '/auth')) {
+            $this->logins++;
+
+            if ($this->limited > 0) {
+                $this->limited--;
+
+                return Http::response('{"Status": 429, "Errors": [{"Code": "requests_limit","Message": "Rate limit is exceeded. Try again in 10 seconds."}]}', 429);
+            }
+
             return Http::response(['access_token' => 'x']);
         }
 
@@ -276,5 +291,24 @@ class AccountPayableCopyTest extends TestCase
 
         $this->assertSame(2, $copy->sync($since)['synced']);
         $this->assertSame(0, $copy->sync($since)['synced']);
+    }
+
+    public function test_si_siigo_pide_esperar_la_sincronizacion_espera_y_sigue_con_una_sola_sesion(): void
+    {
+        $this->limited = 3;
+        $result = app(AccountPayableCopyService::class)->sync();
+
+        $this->assertSame(['providers' => 2, 'synced' => 2, 'failed' => []], $result);
+        // Tres rechazados y una sesión para todo, no una por proveedor
+        $this->assertSame(4, $this->logins);
+        Sleep::assertSlept(fn ($duration) => (int) $duration->totalSeconds === 12, 3);
+    }
+
+    public function test_si_siigo_no_deja_de_limitar_la_sincronizacion_termina_con_error(): void
+    {
+        $this->limited = 1000;
+
+        $this->expectExceptionMessage('requests_limit');
+        app(AccountPayableCopyService::class)->sync();
     }
 }
