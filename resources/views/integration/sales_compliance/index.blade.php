@@ -28,6 +28,10 @@
             <label><input type="radio" name="scUnit" value="thousands"><span>Miles</span></label>
             <label><input type="radio" name="scUnit" value="millions"><span>Millones</span></label>
         </div>
+        <div class="sc-units" id="scOrder" role="radiogroup" aria-label="Orden de las tiendas">
+            <label><input type="radio" name="scOrder" value="fixed" checked><span>Orden fijo</span></label>
+            <label><input type="radio" name="scOrder" value="percent"><span>Mayor %</span></label>
+        </div>
         <div class="sc-controls">
             <button type="button" id="scPrev" aria-label="Día anterior">‹</button>
             <input type="date" id="scDate" value="{{ $today }}" max="{{ $today }}" aria-label="Día">

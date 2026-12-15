@@ -81,7 +81,7 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             63 => ['name' => 'NUESTRO CARTAGO', 'transito' => 89, 'users' => [597, 1089, 941, 41817], 'emails' => ['nuestrocartago']],
             66 => ['name' => 'GUACARI SINCELEJO', 'transito' => 90, 'users' => [597, 1089, 941, 21649], 'emails' => ['guacari']],
             69 => ['name' => 'NUESTRO BOGOTÁ', 'transito' => 91, 'users' => [597, 1089, 941, 41697], 'emails' => ['nuestrobogota']],
-            93 => ['name' => 'MALL PLAZA CARTAGENA', 'transito' => 94, 'users' => [597], 'emails' => ['operaciones']],
+            93 => ['name' => 'MALL PLAZA CARTAGENA', 'transito' => 94, 'users' => [597, 1089, 941, 41839], 'emails' => ['mallplazactg']],
             10093 => ['name' => 'IMPORTADO', 'transito' => null, 'users' => [597], 'emails' => ['operaciones']],
         ],
         'TRANSITO' => [
@@ -109,7 +109,7 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             89 => ['name' => 'TRANSITO NUESTRO CARTAGO', 'users' => [597, 1089, 941, 41817], 'emails' => ['nuestrocartago']],
             90 => ['name' => 'TRANSITO GUACARI SINCELEJO', 'users' => [597, 1089, 941, 21649], 'emails' => ['guacari']],
             91 => ['name' => 'TRANSITO NUESTRO BOGOTÁ', 'users' => [597, 1089, 941, 41697], 'emails' => ['nuestrobogota']],
-            94 => ['name' => 'TRANSITO MALL PLAZA CARTAGENA', 'users' => [597], 'emails' => ['operaciones']],
+            94 => ['name' => 'TRANSITO MALL PLAZA CARTAGENA', 'users' => [597, 1089, 941, 41839], 'emails' => ['mallplazactg']],
             10094 => ['name' => 'TRANSITO WEB', 'users' => [597, 1089, 941, 940, 980, 1146], 'emails' => ['paginawebrevent@gmail.com']],
             10095 => ['name' => 'TRANSITO GARANTIAS', 'users' => [597, 1089, 941], 'emails' => ['garantiasrevent@gmail.com']]
         ]

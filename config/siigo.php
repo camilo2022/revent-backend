@@ -217,6 +217,11 @@ return [
             'SIIGO_ACCESS_SALES_BUDGET',
             'ingenieria@revent.com.co,leanmanagement@revent.com.co,tecnologia@revent.com.co'
         )))),
+        // Comparativo de ventas: solo estos correos
+        'sales_comparison' => array_filter(array_map('trim', explode(',', env(
+            'SIIGO_ACCESS_SALES_COMPARISON',
+            'tecnologia@revent.com.co,ingenieria@revent.com.co,leanmanagement@revent.com.co,operaciones@revent.com.co'
+        )))),
         'link_ttl_hours' => 24,
     ],
 

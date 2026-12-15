@@ -19,6 +19,7 @@ use App\Http\Controllers\Integration\TransferApprovalSiigoController;
 use App\Http\Controllers\Integration\EffiSyncSiigoController;
 use App\Http\Controllers\Integration\SalesBudgetSiigoController;
 use App\Http\Controllers\Integration\SalesComplianceSiigoController;
+use App\Http\Controllers\Integration\SalesComparisonSiigoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -114,6 +115,12 @@ Route::get('/siigo/sales_compliance/access', [SalesComplianceSiigoController::cl
 Route::post('/siigo/sales_compliance/access', [SalesComplianceSiigoController::class, 'sales_compliance_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_compliance_send_access_link');
 Route::get('/siigo/sales_compliance', [SalesComplianceSiigoController::class, 'sales_compliance'])->middleware('signed')->name('siigo.sales_compliance');
 Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores')->name('siigo.sales_compliance_data');
+
+// Comparativo de ventas por tienda (mes al corte frente al mes anterior y al año pasado): solo con enlace firmado de 24 horas
+Route::get('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_access'])->name('siigo.sales_comparison_access');
+Route::post('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_comparison_send_access_link');
+Route::get('/siigo/sales_comparison', [SalesComparisonSiigoController::class, 'sales_comparison'])->middleware('signed')->name('siigo.sales_comparison');
+Route::get('/siigo/sales_comparison/data', [SalesComparisonSiigoController::class, 'sales_comparison_data'])->middleware('signed:month,base,cut')->name('siigo.sales_comparison_data');
 
 Route::get('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_access'])->name('siigo.sales_budget_access');
 Route::post('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_budget_send_access_link');

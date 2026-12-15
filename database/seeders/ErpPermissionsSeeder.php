@@ -113,6 +113,12 @@ class ErpPermissionsSeeder extends Seeder
                 ],
             ],
             [
+                'role' => ['name' => 'sales_comparison', 'title' => 'Comparativo de ventas', 'description' => 'Ver el comparativo de ventas de todas las tiendas.'],
+                'permissions' => [
+                    ['name' => 'sales_comparison.all', 'title' => 'Ver comparativo de ventas', 'description' => 'Permite ver la venta de cada tienda al corte frente al mes anterior y al mismo mes del año pasado.'],
+                ],
+            ],
+            [
                 'role' => ['name' => 'reports', 'title' => 'Reportes', 'description' => 'Consulta y exportación de reportes.'],
                 'permissions' => [
                     ['name' => 'reports.all', 'title' => 'Listar reportes', 'description' => 'Permite listar los reportes disponibles.'],

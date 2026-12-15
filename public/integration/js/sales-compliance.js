@@ -17,6 +17,16 @@
     const UNIT = 'sales-compliance-unit';
     let unit = 'full';
     try { unit = localStorage.getItem(UNIT) || 'full'; } catch (e) { /* navegación privada */ }
+    // Orden de las tiendas: el fijo del reporte diario o del mayor al menor porcentaje; se recuerda en este navegador
+    const ORDER = 'sales-compliance-order';
+    let order = 'fixed';
+    try { order = localStorage.getItem(ORDER) || 'fixed'; } catch (e) { /* navegación privada */ }
+    // Por porcentaje: primero las que tienen presupuesto y venta, luego las sin presupuesto y de últimas las que no han vendido
+    const group = (store) => (store.invoices === 0 && !store.total ? 2 : store.budget === null ? 1 : 0);
+    const sorted = (stores) => (order === 'percent'
+        ? [...stores].sort((a, b) => group(a) - group(b) || (b.percent ?? 0) - (a.percent ?? 0) || (b.total || 0) - (a.total || 0))
+        : stores);
+
     const full = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CO');
     const money = (n) => {
         const value = Math.abs(n);
@@ -215,7 +225,7 @@
         head.append(el('th', '', 'Presupuesto'), gap, ...['% del día', 'Facturas', 'Ticket'].map((text) => el('th', '', text)));
         $('scHead').replaceChildren(head);
         ranges(data.color_ranges, cuts.find((cut) => cut.state === 'en curso'));
-        $('scRows').replaceChildren(...data.stores.map((store, i) => row(store, cuts, i + 1, data, running)));
+        $('scRows').replaceChildren(...sorted(data.stores).map((store, i) => row(store, cuts, i + 1, data, running)));
         $('scFoot').replaceChildren(row(total, cuts, '', data, running));
         $('scBody').hidden = false;
 
@@ -348,6 +358,14 @@
         input.addEventListener('change', () => {
             unit = input.value;
             try { localStorage.setItem(UNIT, unit); } catch (e) { /* navegación privada */ }
+            if (last) render(last);
+        });
+    });
+    $('scOrder').querySelectorAll('input').forEach((input) => {
+        input.checked = input.value === order;
+        input.addEventListener('change', () => {
+            order = input.value;
+            try { localStorage.setItem(ORDER, order); } catch (e) { /* navegación privada */ }
             if (last) render(last);
         });
     });

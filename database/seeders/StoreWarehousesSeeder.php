@@ -112,10 +112,12 @@ class StoreWarehousesSeeder extends Seeder
         $store->siigo_warehouse_id = $warehouseId;
         $store->siigo_transit_warehouse_id = $transitTaken ? $store->siigo_transit_warehouse_id : $transit;
 
-        // Correo de notificaciones: el mismo al que ya llegan los traslados de la bodega (si la tienda no tiene uno)
-        if (!$store->email && !empty($warehouse['emails'][0])) {
-            $email = $warehouse['emails'][0];
-            $store->email = str_contains($email, '@') ? $email : "{$email}@{$this->domain}";
+        // Correo de notificaciones: el mismo al que ya llegan los traslados de la bodega. Si la tienda no tiene uno, o quedó
+        // con el general de operaciones mientras la bodega no tenía correo propio, toma el de la bodega
+        $own = $this->ownEmail($warehouse);
+
+        if ($own && (!$store->email || $store->email === $this->supervisorEmail())) {
+            $store->email = $own;
         }
 
         $store->save();
@@ -146,7 +148,15 @@ class StoreWarehousesSeeder extends Seeder
     {
         $username = $this->username($store->name);
 
-        if (User::where('username', $username)->exists()) {
+        if ($user = User::where('username', $username)->with('employee.person')->first()) {
+            // Si su persona quedó con el correo inventado (usuario@dominio) porque la bodega no tenía uno, toma el de la bodega
+            $person = $user->employee?->person;
+            $own = $this->ownEmail($warehouse);
+
+            if ($person && $own && $person->email === "{$username}@{$this->domain}" && !Person::where('email', $own)->exists()) {
+                $person->update(['email' => $own]);
+            }
+
             return;
         }
 
@@ -230,6 +240,20 @@ class StoreWarehousesSeeder extends Seeder
         }
 
         return (string) $value;
+    }
+
+    /** Correo propio de la bodega en BODEGAS (no el general de operaciones), o null. */
+    private function ownEmail(array $warehouse): ?string
+    {
+        $email = $warehouse['emails'][0] ?? null;
+        $email = $email ? (str_contains($email, '@') ? $email : "{$email}@{$this->domain}") : null;
+
+        return $email && $email !== $this->supervisorEmail() ? $email : null;
+    }
+
+    private function supervisorEmail(): string
+    {
+        return self::SUPERVISOR . "@{$this->domain}";
     }
 
     private function email(?string $email, string $username): string

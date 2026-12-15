@@ -64,6 +64,7 @@ class ErpNavigationSeeder extends Seeder
                 ['Proveedores', '/suppliers', 'suppliers', 'suppliers.all'],
                 ['Tiendas', '/stores', 'stores', 'stores.all'],
                 ['Cumplimiento de ventas', '/sales_compliance', 'sales_compliance', 'sales_compliance.all'],
+                ['Comparativo de ventas', '/sales_comparison', 'sales_comparison', 'sales_comparison.all'],
                 ['Solicitudes', '/requisitions', 'requisitions', 'requisitions.all'],
             ]],
             'Producción' => ['production', [

@@ -40,6 +40,7 @@ use App\Http\Controllers\Api\RegionController;
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\SizeController;
 use App\Http\Controllers\Api\SalesComplianceController;
+use App\Http\Controllers\Api\SalesComparisonController;
 use App\Http\Controllers\Api\StoreBudgetController;
 use App\Http\Controllers\Api\StoreController;
 use App\Http\Controllers\Api\SubcategoryController;
@@ -436,6 +437,11 @@ Route::prefix('/stores')->controller(StoreController::class)->group(function () 
 // Cumplimiento de ventas: quien tiene el permiso ve el ranking de todas las tiendas
 Route::prefix('/sales_compliance')->controller(SalesComplianceController::class)->group(function () {
     Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
+});
+
+// Comparativo de ventas por tienda: el mes al corte frente a otro mes y al mismo mes del año pasado
+Route::prefix('/sales_comparison')->controller(SalesComparisonController::class)->group(function () {
+    Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sales_comparison.all']);
 });
 
 Route::prefix('/products')->controller(ProductController::class)->group(function () {

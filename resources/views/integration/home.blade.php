@@ -531,6 +531,27 @@
             </div>
         </a>
 
+        <a href="{{ route('siigo.sales_comparison_access') }}" class="report-card">
+            <div class="report-icon icon-cumplimiento">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 20V10"/>
+                    <path d="M10 20V4"/>
+                    <path d="M16 20v-7"/>
+                    <path d="M22 20H2"/>
+                </svg>
+            </div>
+            <div class="report-body">
+                <div class="report-title">Comparativo de Ventas</div>
+                <div class="report-desc">Compara la venta de cada tienda al corte con el mes anterior y con el mismo mes del año pasado.</div>
+            </div>
+            <div class="report-footer">
+                <span class="report-action">
+                    Ver comparativo
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </span>
+            </div>
+        </a>
+
         <a href="{{ route('siigo.sales_budget_access') }}" class="report-card">
             <div class="report-icon icon-presupuesto">
                 <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

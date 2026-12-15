@@ -27,7 +27,7 @@
 .sc-units { display: flex; padding: 3px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
 .sc-units label { position: relative; flex: 1; cursor: pointer; }
 .sc-units input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.sc-units span { display: flex; align-items: center; justify-content: center; height: 32px; padding: 0 .75rem; border-radius: 7px; font-size: .86rem; color: #374151; }
+.sc-units span { white-space: nowrap; display: flex; align-items: center; justify-content: center; height: 32px; padding: 0 .75rem; border-radius: 7px; font-size: .86rem; color: #374151; }
 .sc-units label:hover span { background: #f3f4f6; }
 .sc-units input:checked + span { background: #111827; color: #fff; font-weight: 600; }
 .sc-units input:focus-visible + span { outline: 2px solid #0284c7; outline-offset: 2px; }
