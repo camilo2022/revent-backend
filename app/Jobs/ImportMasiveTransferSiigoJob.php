@@ -46,12 +46,12 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
     private const BODEGAS = [
         'DIRECTO' => [
             -1 => ['name' => 'SIN ASIGNAR', 'transito' => null, 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
-            2  => ['name' => 'P R I N C I P A L', 'transito' => 67, 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
+            2  => ['name' => 'P R I N C I P A L', 'transito' => 67, 'users' => [597, 1089, 941, 1396], 'emails' => ['operaciones']],
             3  => ['name' => 'ALEGRA', 'transito' => 70, 'users' => [597, 1089, 941, 735, 742, 816, 823, 824, 873, 875, 878, 879, 880, 883, 884, 957, 972, 975, 979, 997, 1002, 1003, 1049, 1062, 1065, 1068, 1114, 1128, 1163, 1164, 1182, 1223, 1237, 1238, 1242, 1251, 1279, 1280, 1314, 1348, 1350, 1362, 11571, 11579, 11581, 11591], 'emails' => ['parquealegra']],
             4  => ['name' => 'PUNTO DE VENTA', 'transito' => null, 'users' => [597, 1089, 941, 877], 'emails' => ['operaciones']],
             9  => ['name' => 'MAYALES', 'transito' => 71, 'users' => [597, 1089, 941, 948, 951, 952, 978, 1005, 1016, 1059, 1115, 1116, 1126, 1127, 1171, 1175, 1176, 1177, 1179, 1216, 1258, 1291, 1309, 1310, 1311, 1361, 1370, 1372, 1391, 1452, 1471, 1472, 1520, 11578], 'emails' => ['mayales']],
             13 => ['name' => 'PROD FABRICA', 'transito' => null, 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
-            15 => ['name' => 'REVENT', 'transito' => 68, 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
+            15 => ['name' => 'REVENT', 'transito' => 68, 'users' => [597, 1089, 941, 1396], 'emails' => ['operaciones']],
             16 => ['name' => 'MATERIA PRIMA', 'transito' => null, 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
             17 => ['name' => 'OCEAN MALL', 'transito' => 72, 'users' => [597, 1089, 941, 1087, 1183, 1197, 1200, 1201, 1224, 1263, 1264, 1390, 1442, 1530, 11572, 11573], 'emails' => ['reventoceanmall@gmail.com', 'oceanmall']],
             19 => ['name' => 'NUESTRO MONTERIA', 'transito' => 73, 'users' => [597, 1089, 941, 982, 983, 984, 985, 987, 989, 994, 1015, 1017, 1026, 1029, 1056, 1057, 1074, 1095, 1096, 1098, 1099, 1104, 1117, 1121, 1135, 1159, 1217, 1219, 1347, 1455, 1470, 11559, 11560, 11602], 'emails' => ['nuestro']],
@@ -85,8 +85,8 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
             10093 => ['name' => 'IMPORTADO', 'transito' => null, 'users' => [597], 'emails' => ['operaciones']],
         ],
         'TRANSITO' => [
-            67 => ['name' => 'TRANSITO P R I N C I P A L', 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
-            68 => ['name' => 'TRANSITO REVENT', 'users' => [597, 1089, 941], 'emails' => ['operaciones']],
+            67 => ['name' => 'TRANSITO P R I N C I P A L', 'users' => [597, 1089, 941, 1396], 'emails' => ['operaciones']],
+            68 => ['name' => 'TRANSITO REVENT', 'users' => [597, 1089, 941, 1396], 'emails' => ['operaciones']],
             70 => ['name' => 'TRANSITO ALEGRA', 'users' => [597, 1089, 941, 735, 742, 816, 823, 824, 873, 875, 878, 879, 880, 883, 884, 957, 972, 975, 979, 997, 1002, 1003, 1049, 1062, 1065, 1068, 1114, 1128, 1163, 1164, 1182, 1223, 1237, 1238, 1242, 1251, 1279, 1280, 1314, 1348, 1350, 1362, 11571, 11579, 11581, 11591], 'emails' => ['parquealegra']],
             71 => ['name' => 'TRANSITO MAYALES', 'users' => [597, 1089, 941, 948, 951, 952, 978, 1005, 1016, 1059, 1115, 1116, 1126, 1127, 1171, 1175, 1176, 1177, 1179, 1216, 1258, 1291, 1309, 1310, 1311, 1361, 1370, 1372, 1391, 1452, 1471, 1472, 1520, 11578], 'emails' => ['mayales']],
             72 => ['name' => 'TRANSITO OCEAN MALL', 'users' => [597, 1089, 941, 1087, 1183, 1197, 1200, 1201, 1224, 1263, 1264, 1390, 1442, 1530, 11572, 11573], 'emails' => ['reventoceanmall@gmail.com', 'oceanmall']],
