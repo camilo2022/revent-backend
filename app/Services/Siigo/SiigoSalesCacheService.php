@@ -13,7 +13,8 @@ use Illuminate\Support\Facades\Cache;
  * Se guardan en la caché de ARCHIVOS, aparte de la caché de la base de datos: un mes cerrado se consulta una sola vez
  * y un cache:clear normal no lo borra. Solo se guarda hora, bodega, valor y tipo; nada del cliente.
  *
- * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0)].
+ * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0), centro de costo].
+ * Los guardados antes de 2026-12-16 no traen el centro de costo.
  */
 class SiigoSalesCacheService
 {
@@ -41,7 +42,7 @@ class SiigoSalesCacheService
         return $this->store()->get(self::MONTHS_KEY, []);
     }
 
-    /** @return array<string,array<int,array{0:string,1:int,2:float,3:int}>> movimientos por fecha (Y-m-d) */
+    /** @return array<string,array<int,array{0:string,1:int,2:float,3:int,4?:int}>> movimientos por fecha (Y-m-d) */
     public function month(string $month): array
     {
         return $this->store()->get(self::MONTH_PREFIX . $month)['days'] ?? [];
@@ -86,6 +87,35 @@ class SiigoSalesCacheService
             'saved_at' => $savedAt,
             'total' => array_sum(array_map(fn ($movements) => array_sum(array_column($movements, 2)), $days)),
         ]] + $this->months());
+
+        return $days;
+    }
+
+    /**
+     * Vuelve a consultar en Siigo los días que ya pasaron del mes en curso (que se guardan sueltos) y los reemplaza.
+     *
+     * @param callable|null $progress fn (int $day, int $days): void
+     * @return array<string,array> movimientos por fecha
+     */
+    public function refreshDays(string $month, ?callable $progress = null): array
+    {
+        $start = Carbon::createFromFormat('!Y-m', $month);
+
+        if (!$start->isSameMonth(now())) {
+            throw new \InvalidArgumentException("El mes {$month} no es el mes en curso.");
+        }
+
+        $days = [];
+
+        for ($day = 1; $day <= now()->day; $day++) {
+            $date = $start->copy()->day($day)->toDateString();
+            $startedAt = now()->toDateTimeString();
+            $days[$date] = $this->storeDay($date, $this->fetchDay($date), $startedAt)['movements'];
+
+            if ($progress) {
+                $progress($day, now()->day);
+            }
+        }
 
         return $days;
     }
@@ -271,6 +301,7 @@ class SiigoSalesCacheService
                 count($document['warehouses']) === 1 ? $document['warehouses'][0] : ($stores[$document['cost_center']] ?? $document['warehouses'][0] ?? 0),
                 $document['amount'],
                 $document['invoices'],
+                $document['cost_center'] ?? 0,
             ])
             ->sortBy(0)
             ->values()

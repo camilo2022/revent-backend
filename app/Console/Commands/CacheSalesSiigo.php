@@ -21,6 +21,21 @@ class CacheSalesSiigo extends Command
             return self::FAILURE;
         }
 
+        // El mes en curso no se guarda como mes: con --force se vuelven a consultar sus días sueltos
+        if ($month === now()->format('Y-m')) {
+            if (!$this->option('force')) {
+                $this->error("El mes {$month} todavía no ha terminado. Use --force para volver a consultar sus días.");
+
+                return self::FAILURE;
+            }
+
+            ini_set('memory_limit', '-1');
+            $days = $sales->refreshDays($month, fn (int $day, int $total) => $this->line("Día {$day} de {$total}"));
+            $this->info(sprintf('Días de %s consultados de nuevo: %d.', $month, count($days)));
+
+            return self::SUCCESS;
+        }
+
         if ($sales->hasMonth($month) && !$this->option('force')) {
             $this->info("Las ventas de {$month} ya están guardadas (" . $sales->monthSavedAt($month) . ').');
 

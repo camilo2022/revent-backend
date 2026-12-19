@@ -311,6 +311,9 @@ return [
             27 => 56, // CARIBE PLAZA 1 => CARIBE PLAZA 2
         ],
 
+        // Centros de costo que no son tiendas: el comparativo no cuenta sus documentos, salgan de la bodega que salgan
+        'excluded_cost_centers' => array_map('intval', array_filter(array_map('trim', explode(',', env('SIIGO_SALES_EXCLUDED_COST_CENTERS', '189'))))), // 189 Administración
+
         // Porcentaje del presupuesto del día que se debe llevar a cada hora; entre una y otra sube en línea recta.
         // La última es la del cierre: ahí ya se debe llevar el 100%, pero lo que se venda después sigue sumando hasta la medianoche.
         'schedule' => [

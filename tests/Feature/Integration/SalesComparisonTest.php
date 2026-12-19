@@ -56,10 +56,12 @@ class SalesComparisonTest extends TestCase
     {
         $this->mock(SiigoClient::class, function ($mock) use ($days) {
             $mock->shouldReceive('token')->andReturn('token');
-            $mock->shouldReceive('paginate')->andReturnUsing(fn ($endpoint, $query) => str_contains($endpoint, 'credit-notes') ? [] : collect($days[$query['created_start']] ?? [])
+            // [hora, total, bodega, centro de costo (por defecto el de la tienda de la bodega), 'nc' si es nota crédito]
+            $mock->shouldReceive('paginate')->andReturnUsing(fn ($endpoint, $query) => collect($days[$query['created_start']] ?? [])
+                ->filter(fn ($d) => str_contains($endpoint, 'credit') === (($d[4] ?? null) === 'nc'))
                 ->map(fn ($d) => [
                     'total' => $d[1],
-                    'cost_center' => 197,
+                    'cost_center' => $d[3] ?? 1000 + $d[2],
                     'metadata' => ['created' => "{$query['created_start']}T{$d[0]}.12"],
                     'items' => [['warehouse' => ['id' => $d[2]], 'total' => $d[1]]],
                 ])->values()->all());
@@ -86,6 +88,22 @@ class SalesComparisonTest extends TestCase
         $this->assertArrayNotHasKey(31, $stores->all());
         $this->assertSame([550, 350, 400], [$data['total']['sales'], $data['total']['previous'], $data['total']['last_year']]);
         $this->assertSame(550, (int) array_sum($data['periods']['current']['daily']));
+    }
+
+    public function test_cuenta_por_centro_de_costo_como_siigo_y_deja_fuera_administracion(): void
+    {
+        $this->siigo([
+            '2026-12-02' => [['10:00:00', 300, 3], ['11:00:00', 1000, 31]],
+            '2026-12-03' => [['12:00:00', 150, 24]],
+            '2026-12-14' => [['09:00:00', 100, 3]],
+            // Administración factura sacando de la bodega de Alegra: no es venta de ninguna tienda
+            '2026-12-10' => [['10:00:00', 5000, 3, 189], ['11:00:00', 2000, 3, 189, 'nc'], ['12:00:00', 40, 3, 1024, 'nc']],
+        ]);
+
+        $stores = collect($this->data('month=2026-12&cut=2026-12-14')['stores'])->keyBy('id');
+
+        // La devolución de un par de Alegra que recibió Portal se le resta a Portal, igual que en Siigo
+        $this->assertSame([400, 110], [(int) $stores[3]['sales'], (int) $stores[24]['sales']]);
     }
 
     public function test_sin_mes_comparado_solo_trae_el_ano_anterior_y_avisa_si_un_mes_no_esta_sincronizado(): void

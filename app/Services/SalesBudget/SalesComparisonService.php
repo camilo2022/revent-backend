@@ -93,6 +93,7 @@ class SalesComparisonService
 
         $moved = config('siigo.sales_compliance.moved_warehouses');
         $stores = $this->warehouses->all();
+        $byDay = [];
         $days = $synced ? $this->sales->month($month) : [];
 
         for ($day = 1; $day <= $lastDay; $day++) {
@@ -115,14 +116,27 @@ class SalesComparisonService
                 }
             }
 
+            // El último día de un mes comparado, solo hasta la misma hora de hoy
+            $byDay[$day] = $clock && $day === $lastDay ? array_filter($movements, fn ($movement) => strcmp($movement[0], $clock) <= 0) : $movements;
+        }
+
+        $excluded = array_flip(config('siigo.sales_compliance.excluded_cost_centers', []));
+        $storeOf = $this->costCenterStores($byDay, $excluded);
+
+        foreach ($byDay as $day => $movements) {
             $daily = 0;
 
-            foreach ($movements as [$time, $warehouse, $amount, $invoices]) {
-                // El último día de un mes comparado, solo hasta la misma hora de hoy
-                if ($clock && $day === $lastDay && strcmp($time, $clock) > 0) {
+            foreach ($movements as $movement) {
+                [, $warehouse, $amount, $invoices] = $movement;
+                $costCenter = (int) ($movement[4] ?? 0);
+
+                // Como el reporte de Siigo por centro de costo: Administración no es una tienda
+                if (isset($excluded[$costCenter])) {
                     continue;
                 }
 
+                // Cada documento cuenta para la tienda de su centro de costo (una devolución, para la que la recibió)
+                $warehouse = $storeOf[$costCenter] ?? $warehouse;
                 $warehouse = $moved[$warehouse] ?? $warehouse;
                 $period['stores'][$warehouse]['sales'] = ($period['stores'][$warehouse]['sales'] ?? 0) + $amount;
                 $period['stores'][$warehouse]['invoices'] = ($period['stores'][$warehouse]['invoices'] ?? 0) + $invoices;
@@ -134,6 +148,33 @@ class SalesComparisonService
         }
 
         return $period;
+    }
+
+    /**
+     * Tienda de cada centro de costo: la bodega desde la que más facturas hizo en el periodo.
+     * Así una tienda nueva queda sola, sin tener que escribir su centro de costo en ningún lado.
+     *
+     * @return array<int,int> [centro de costo => bodega]
+     */
+    private function costCenterStores(array $byDay, array $excluded): array
+    {
+        $count = [];
+
+        foreach ($byDay as $movements) {
+            foreach ($movements as $movement) {
+                $costCenter = (int) ($movement[4] ?? 0);
+
+                if ($costCenter && $movement[3] > 0 && !isset($excluded[$costCenter])) {
+                    $count[$costCenter][$movement[1]] = ($count[$costCenter][$movement[1]] ?? 0) + 1;
+                }
+            }
+        }
+
+        return array_map(function ($warehouses) {
+            arsort($warehouses);
+
+            return array_key_first($warehouses);
+        }, $count);
     }
 
     /** Lo que se muestra de cada periodo: mes, hasta qué día y la venta de las tiendas por día (para la gráfica). */
