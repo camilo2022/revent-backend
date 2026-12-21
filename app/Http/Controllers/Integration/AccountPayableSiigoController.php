@@ -108,11 +108,15 @@ class AccountPayableSiigoController extends Controller
             return $offline;
         }
 
-        $result = $this->accountPayable->registerAdvance(
-            json_decode($request->proveedor, true),
-            $this->voucherData($request),
-            $request->file('comprobante')
-        );
+        try {
+            $result = $this->accountPayable->registerAdvance(
+                json_decode($request->proveedor, true),
+                $this->voucherData($request),
+                $request->file('comprobante')
+            );
+        } catch (AccountPayableException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status());
+        }
 
         return $this->registeredResponse('Recibo de anticipo registrado correctamente.', $result);
     }
@@ -123,16 +127,20 @@ class AccountPayableSiigoController extends Controller
             return $offline;
         }
 
-        $result = $this->accountPayable->registerConciliation(
-            json_decode($request->proveedor, true),
-            json_decode($request->documentos, true),
-            json_decode($request->recibos, true),
-            [
-                'fecha' => $request->input('fecha'),
-                'tipo' => $request->input('tipo'),
-                'observaciones' => $request->input('observaciones'),
-            ]
-        );
+        try {
+            $result = $this->accountPayable->registerConciliation(
+                json_decode($request->proveedor, true),
+                json_decode($request->documentos, true),
+                json_decode($request->recibos, true),
+                [
+                    'fecha' => $request->input('fecha'),
+                    'tipo' => $request->input('tipo'),
+                    'observaciones' => $request->input('observaciones'),
+                ]
+            );
+        } catch (AccountPayableException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->status());
+        }
 
         return $this->registeredResponse('Cruce contable registrado correctamente.', $result);
     }
@@ -197,6 +205,7 @@ class AccountPayableSiigoController extends Controller
             'accion' => $request->input('accion'),
             'origen' => $request->input('origen'),
             'valor' => $request->input('valor'),
+            'centro_costo' => $request->input('centro_costo'),
             'observaciones' => $request->input('observaciones'),
         ];
     }

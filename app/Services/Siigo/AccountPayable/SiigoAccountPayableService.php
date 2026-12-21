@@ -60,6 +60,7 @@ class SiigoAccountPayableService
 
         return [
             'type_receipt' => $this->typeReceipt($token, self::PAYMENT_RECEIPT_TYPE),
+            'cost_centers' => $this->costCenters($token),
             'bank_accounts' => $this->bankAccounts($token),
             'type_documents' => $this->typeDocuments($token),
         ];
@@ -484,6 +485,9 @@ class SiigoAccountPayableService
             'UseCostCenter' => $typeReceipt['UseCostCenter'],
         ];
 
+        $costCenter = $this->costCenterFor($typeReceipt, $data['centro_costo'] ?? null);
+        $items = $this->withCostCenter($items, $costCenter);
+
         $entry = [
             'ACEntryID' => -1,
             'DocNumber' => -1,
@@ -506,6 +510,10 @@ class SiigoAccountPayableService
             'VoucherType' => $data['accion'],
         ];
 
+        if ($costCenter !== null) {
+            $entry['CostCenterCode'] = $costCenter;
+        }
+
         $attachFiles = $this->attachReceipt($token, $receipt);
 
         $this->validateEntry($token, $entry['DocDate'], (int) $data['tipo']);
@@ -518,6 +526,38 @@ class SiigoAccountPayableService
             'ModelType' => 4,
             'TreasuryPayment' => null,
         ];
+    }
+
+    /**
+     * Centro de costo del recibo: el que eligió la persona o, si no, el que Siigo tiene por defecto en el tipo.
+     * Si el tipo lo exige y no hay ninguno, se rechaza con un mensaje claro en vez de dejar que falle Siigo.
+     */
+    private function costCenterFor(array $typeReceipt, mixed $chosen): ?int
+    {
+        $costCenter = $chosen ?: ($typeReceipt['CostCenterDefault'] ?? null);
+
+        if (empty($costCenter) && (!empty($typeReceipt['UseCostCenter']) || !empty($typeReceipt['CostCenterMandatory']))) {
+            throw new AccountPayableException('Selecciona el centro de costo del recibo.', 422);
+        }
+
+        return $costCenter ? (int) $costCenter : null;
+    }
+
+    /** Las facturas del proveedor pueden venir sin centro de costo: se les pone el del recibo. */
+    private function withCostCenter(array $items, ?int $costCenter): array
+    {
+        if ($costCenter === null) {
+            return $items;
+        }
+
+        foreach ($items as &$item) {
+            if (empty($item['CostCenterCode'])) {
+                $item['CostCenterCode'] = $costCenter;
+            }
+        }
+        unset($item);
+
+        return $items;
     }
 
     /** Sube el comprobante a Siigo y devuelve la lista AttachFiles del comprobante. */
@@ -687,7 +727,7 @@ class SiigoAccountPayableService
     private function ensureSuccessful(Response $response, string $message): void
     {
         if (!$response->successful()) {
-            throw new \Exception($message . $response->body());
+            throw new AccountPayableException($message . $response->body(), $response->status() >= 500 ? 502 : 422);
         }
     }
 
@@ -895,6 +935,21 @@ class SiigoAccountPayableService
         $this->ensureSuccessful($response, 'Error consultando tipos de recibo de pago: ');
 
         return $response->json();
+    }
+
+    /** Centros de costo activos para elegir en el recibo (id con el que Siigo los guarda en el comprobante). */
+    private function costCenters(string $token): array
+    {
+        $response = $this->siigo->api($token)->get(config('siigo.endpoints.api.cost_centers'));
+
+        $this->ensureSuccessful($response, 'Error consultando centros de costo: ');
+
+        return collect($response->json() ?? [])
+            ->filter(fn ($center) => $center['active'] ?? true)
+            ->map(fn ($center) => ['id' => $center['id'], 'code' => $center['code'] ?? null, 'name' => $center['name'] ?? ''])
+            ->sortBy('name')
+            ->values()
+            ->all();
     }
 
     private function bankAccounts(string $token)

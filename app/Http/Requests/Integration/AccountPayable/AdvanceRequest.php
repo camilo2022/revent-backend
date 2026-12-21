@@ -14,6 +14,7 @@ class AdvanceRequest extends AccountPayableRequest
             'fecha' => ['required', 'date'],
             'observaciones' => ['nullable', 'string', 'max:2000'],
             'valor' => ['required', 'numeric', 'min:0.01'],
+            'centro_costo' => ['nullable', 'integer'],
             'comprobante' => ['nullable', 'file', 'max:10240'],
         ];
     }

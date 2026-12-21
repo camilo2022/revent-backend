@@ -15,6 +15,7 @@ class PaymentRequest extends AccountPayableRequest
             'observaciones' => ['nullable', 'string', 'max:2000'],
             'valor' => ['required', 'numeric', 'min:0.01'],
             'documentos' => ['required', 'string', 'json'],
+            'centro_costo' => ['nullable', 'integer'],
             'comprobante' => ['nullable', 'file', 'max:10240'],
         ];
     }

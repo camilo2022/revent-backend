@@ -1922,6 +1922,16 @@
                 </div>
 
                 <div class="field-group">
+                    <label class="field-label" for="paymentCostCenter">Centro de costo{{ !empty($type_receipt['CostCenterMandatory']) ? ' *' : '' }}</label>
+                    <select class="combo-input" id="paymentCostCenter">
+                        <option value="">Selecciona...</option>
+                        @foreach (($cost_centers ?? []) as $cost_center)
+                            <option value="{{ $cost_center['id'] }}" @selected((string) ($type_receipt['CostCenterDefault'] ?? '') === (string) $cost_center['id'])>{{ $cost_center['name'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="field-group">
                     <label class="field-label" for="paymentDate">Fecha de elaboración</label>
                     <input type="date" class="combo-input" id="paymentDate">
                 </div>
@@ -2035,6 +2045,16 @@
                         <option value="">Selecciona...</option>
                         @foreach ($bank_accounts as $bank_account)
                             <option value="{{ $bank_account['ACPaymentMeanID'] }}">{{ $bank_account['PaymentMeanAccount'] }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label class="field-label" for="advanceCostCenter">Centro de costo{{ !empty($type_receipt['CostCenterMandatory']) ? ' *' : '' }}</label>
+                    <select class="combo-input" id="advanceCostCenter">
+                        <option value="">Selecciona...</option>
+                        @foreach (($cost_centers ?? []) as $cost_center)
+                            <option value="{{ $cost_center['id'] }}" @selected((string) ($type_receipt['CostCenterDefault'] ?? '') === (string) $cost_center['id'])>{{ $cost_center['name'] }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -2327,6 +2347,9 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
     const paymentTipo              = document.getElementById('paymentTipo');
     const paymentAction            = document.getElementById('paymentAction');
     const paymentSource            = document.getElementById('paymentSource');
+    const paymentCostCenter        = document.getElementById('paymentCostCenter');
+    // Si el tipo de recibo exige centro de costo, hay que elegirlo antes de enviar
+    const costCenterRequired       = @json(!empty($type_receipt['CostCenterMandatory']));
     const paymentDate              = document.getElementById('paymentDate');
 
     const paymentObservations      = document.getElementById('paymentObservations');
@@ -4073,6 +4096,17 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
             return;
         }
 
+        if (costCenterRequired && !paymentCostCenter.value) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Centro de costo requerido',
+                text: 'Selecciona el centro de costo del recibo de pago.',
+                confirmButtonColor: '#3085d6'
+            });
+
+            return;
+        }
+
         const result = await Swal.fire({
             icon: 'warning',
             title: '¿Realizar pago?',
@@ -4094,6 +4128,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
         formData.append('observaciones', paymentObservations.value);
         formData.append('valor', valor);
         formData.append('documentos', JSON.stringify(debtsWithCoverage));
+        if (paymentCostCenter.value) formData.append('centro_costo', paymentCostCenter.value);
         if (paymentFile) formData.append('comprobante', paymentFile);
         appendToken(formData);
 
@@ -4171,6 +4206,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
     const advanceTipo          = document.getElementById('advanceTipo');
     const advanceAction        = document.getElementById('advanceAction');
     const advanceSource        = document.getElementById('advanceSource');
+    const advanceCostCenter    = document.getElementById('advanceCostCenter');
     const advanceDate          = document.getElementById('advanceDate');
     const advanceObservations  = document.getElementById('advanceObservations');
     const advanceDropzone      = document.getElementById('advanceDropzone');
@@ -4297,6 +4333,16 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
             return;
         }
 
+        if (costCenterRequired && !advanceCostCenter.value) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Centro de costo requerido',
+                text: 'Selecciona el centro de costo del anticipo.',
+                confirmButtonColor: '#3085d6'
+            });
+            return;
+        }
+
         const result = await Swal.fire({
             icon: 'warning',
             title: '¿Realizar anticipo?',
@@ -4317,6 +4363,7 @@ const WEEKLY_PAYMENTS_URL = "{{ route('siigo.account_payable.payments_weekly') }
         formData.append('fecha', advanceDate.value);
         formData.append('observaciones', advanceObservations.value);
         formData.append('valor', valor);
+        if (advanceCostCenter.value) formData.append('centro_costo', advanceCostCenter.value);
         if (advanceFile) formData.append('comprobante', advanceFile);
         appendToken(formData);
 
