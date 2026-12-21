@@ -12,6 +12,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
@@ -24,6 +25,9 @@ class SiigoAccountPayableService
 {
     /** Tipo de documento "recibo de pago" usado para pagos y anticipos. */
     private const PAYMENT_RECEIPT_TYPE = '23202';
+
+    /** Tipo de documento "Comprobante Cruce De Proveedores" (CC-21). */
+    private const CROSSING_TYPE = 30522;
 
     private const SIGNATURE = [
         'nombre' => 'Ninoska Fontalvo',
@@ -1136,7 +1140,7 @@ class SiigoAccountPayableService
         $fechaInicio = $fechaInicio ?? Carbon::now()->startOfYear();
         $fechaFin = $fechaFin ?? Carbon::now();
 
-        return $this->transactionsReport(
+        $payments = $this->transactionsReport(
             $token,
             'Error consultando pagos: ',
             '1',
@@ -1146,6 +1150,136 @@ class SiigoAccountPayableService
             $fechaInicio,
             $fechaFin
         );
+
+        return array_merge($payments, $this->crossingsAsPayments($token, $accountId, $fechaInicio, $fechaFin));
+    }
+
+    /**
+     * Los cruces contables de proveedores (CC) también se muestran como pagos. Si su consulta falla no se pierden los
+     * recibos de pago, salvo en la copia nocturna, que no puede guardarse incompleta.
+     */
+    private function crossingsAsPayments(string $token, ?int $accountId, Carbon $from, Carbon $to): array
+    {
+        try {
+            $crossings = collect($this->crossingsDocuments($token, $from, $to))
+                ->map(fn (array $crossing) => $this->crossingDetail($token, $crossing))
+                ->filter();
+
+            if ($accountId) {
+                $crossings = $crossings->filter(fn (array $crossing) => (int) $crossing['AccountID'] === $accountId);
+            }
+
+            return $crossings->values()->all();
+        } catch (\Throwable $e) {
+            if ($this->syncing) {
+                throw $e;
+            }
+
+            Log::warning('No se pudieron consultar los cruces contables de proveedores: ' . $e->getMessage());
+
+            return [];
+        }
+    }
+
+    /** Comprobantes "Cruce De Proveedores" (reporte 5454) del rango, mes a mes como los filtra Siigo. */
+    private function crossingsDocuments(string $token, Carbon $from, Carbon $to): array
+    {
+        $source = collect(range(2015, $to->year))
+            ->map(fn ($year) => ['Id' => (string) $year, 'StartDate' => "{$year}0101", 'EndDate' => "{$year}1231"])
+            ->values()
+            ->toArray();
+
+        $rows = [];
+
+        for ($month = $from->copy()->startOfMonth(); $month->lte($to); $month->addMonth()) {
+            $filterCriterias = json_encode([
+                $this->filter('_var_FullNameUser', 6, [], '', '12'),
+                $this->filter('ERPDocumentType', 71, [self::CROSSING_TYPE], 'Comprobante Cruce De Proveedores', '6'),
+                $this->filter(
+                    '_var_ElaborationDatePeriod',
+                    75,
+                    [$month->format('Ym01'), $month->format('Ymt'), null],
+                    ucfirst($month->locale('es')->translatedFormat('F Y')),
+                    $source
+                ),
+                $this->filter('_var_State', 7, ['-1'], '', 'ConsecutiveDocumentStateEnum'),
+            ]);
+
+            $rows = array_merge($rows, $this->reportRows($token, 'Error consultando cruces contables: ', fn (int $skip, int $take, bool $count) => [
+                'Id' => '5454',
+                'Skip' => $skip,
+                'Take' => $take,
+                'Sort' => ' ',
+                'FilterCriterias' => $filterCriterias,
+                'Params' => json_encode(['TabID' => '1622', 'pTabID' => '1391', 'rReport' => '1']),
+                'GetTotalCount' => $count,
+                'GridOrderCriteria' => null,
+                'AddOns' => [$this->posWebAddOn()],
+            ]));
+        }
+
+        $start = $from->format('Y-m-d');
+        $end = $to->format('Y-m-d');
+
+        return array_values(array_filter($rows, fn ($row) => ($date = substr($row['DocDate'] ?? '', 0, 10)) >= $start && $date <= $end));
+    }
+
+    /**
+     * Normaliza un cruce a las columnas de un pago. El reporte no trae al proveedor (su FullName es quien lo creó),
+     * así que se consulta el detalle del cruce; como un cruce no cambia, el resultado queda guardado.
+     */
+    private function crossingDetail(string $token, array $row): ?array
+    {
+        $detail = Cache::rememberForever("account_payable_crossing_{$row['ACEntryID']}", function () use ($token, $row) {
+            $response = $this->siigo->services($token)
+                ->get('/ACEntryApi/api/v1/JournalEntry/GetItem', ['id' => $row['ACEntryID']]);
+
+            $this->ensureSuccessful($response, "Error consultando el cruce {$row['DocName']}: ");
+
+            $accountId = collect($response->json('Items'))->pluck('AccountCode')->filter()->first();
+
+            return $accountId ? [
+                'AccountID' => (int) $accountId,
+                'Observations' => $response->json('Entry.Observations'),
+            ] : null;
+        });
+
+        if (!$detail) {
+            return null;
+        }
+
+        $provider = $this->crossingProvider($token, $detail['AccountID'], (int) $row['ACEntryID']);
+
+        return [
+            'ACEntryID' => $row['ACEntryID'],
+            'DocName' => $row['DocName'],
+            'DocDate' => $row['DocDate'],
+            'TotalValue' => $row['ToTalValue'],
+            'TotalAdvance' => 0,
+            'AccountID' => $detail['AccountID'],
+            'FullName' => $provider['FullName'],
+            'Identification' => $provider['Identification'],
+            'Observations' => $detail['Observations'],
+            'Type' => 'Cruce contable',
+        ];
+    }
+
+    /** Nombre e identificación del proveedor de un cruce; se guardan por proveedor. */
+    private function crossingProvider(string $token, int $accountId, int $acEntryId): array
+    {
+        return Cache::rememberForever("account_payable_crossing_provider_{$accountId}", function () use ($token, $acEntryId) {
+            $response = $this->siigo->services($token)
+                ->get('/ACEntryApi/api/v1/Invoice/GetDataView', ['id' => $acEntryId]);
+
+            $this->ensureSuccessful($response, 'Error consultando el proveedor del cruce: ');
+
+            $data = $this->provider($token, $response->json('MsThirdPartyID'));
+
+            return [
+                'FullName' => strtoupper(data_get($data, 'BasicData.FullName') ?: data_get($data, 'BasicData.CompanyName', '')),
+                'Identification' => data_get($data, 'BasicData.Identification', ''),
+            ];
+        });
     }
 
     /** Reporte de transacciones de compras (5451), por tipo (compra o pago). */

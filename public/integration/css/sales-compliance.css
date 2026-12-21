@@ -23,6 +23,9 @@
 .sc-controls button:hover:not(:disabled) { border-color: #16a34a; color: #15803d; }
 .sc-controls button:disabled { opacity: .4; cursor: not-allowed; }
 .sc-controls input { padding: 0 .7rem; }
+.sc-compare { display: flex; align-items: center; gap: .45rem; }
+.sc-compare label { font-size: .82rem; color: #6b7280; white-space: nowrap; }
+.sc-compare input { height: 40px; padding: 0 .7rem; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; font: inherit; font-size: .9rem; color: #111827; }
 
 .sc-units { display: flex; padding: 3px; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; }
 .sc-units label { position: relative; flex: 1; cursor: pointer; }

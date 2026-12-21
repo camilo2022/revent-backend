@@ -15,6 +15,7 @@ class DataRequest extends FormRequest
     {
         return [
             'date' => ['required', 'date_format:Y-m-d', 'before_or_equal:today'],
+            'compare' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'different:date'],
             'stores' => ['nullable', 'regex:/^\d+(,\d+)*$/'],
         ];
     }
@@ -23,6 +24,7 @@ class DataRequest extends FormRequest
     {
         return [
             'date.*' => 'Elige una fecha válida, que no sea futura.',
+            'compare.*' => 'Elige una fecha de comparación válida, distinta del día consultado y que no sea futura.',
         ];
     }
 }

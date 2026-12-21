@@ -3,7 +3,16 @@
     const root = document.getElementById('sc');
     const $ = (id) => document.getElementById(id);
     const date = $('scDate');
+    const compare = $('scCompare');
     let today = root.dataset.today;
+    let comparedFor = null;
+
+    // Por defecto se compara con el mismo día de la semana pasada; la persona puede elegir otro
+    const weekAgo = (value) => {
+        const day = new Date(value + 'T12:00:00');
+        day.setDate(day.getDate() - 7);
+        return day.toISOString().slice(0, 10);
+    };
     const LEVELS = { 1: 'Cumple la meta', 2: 'Cerca', 3: 'Atención', 4: 'Atrasada', 5: 'Crítica' };
     let timer = null;
     let current = 0;
@@ -193,7 +202,7 @@
         $('kWeek').title = full(data.last_week.total);
         $('kBudget').textContent = data.has_budget ? (data.opens_at ? `Las ventas empiezan a las ${data.opens_at}` : data.is_today ? `A esta hora deberían llevar ${money(total.budget_now)}` : `Presupuesto ${money(total.budget)}`) : '';
         if (total.difference !== null) $('kBudget').append(difference(total.difference));
-        $('kWeekLabel').textContent = 'Semana pasada' + (data.is_today ? ' a esta hora' : '');
+        $('kWeekLabel').textContent = (data.last_week.is_week_ago ? 'Semana pasada' : 'Día de comparación') + (data.is_today ? ' a esta hora' : '');
         $('kWeek').textContent = money(data.last_week.total);
         const week = data.last_week.difference;
         $('kDifference').textContent = week === 0 ? `Igual que el ${longDate(data.last_week.date)}` : ` ${week > 0 ? 'más' : 'menos'} que el ${longDate(data.last_week.date)}`;
@@ -258,6 +267,11 @@
             if (silent && date.value === today) date.value = now;
             today = date.max = now;
         }
+        // Al cambiar de día la comparación vuelve a ser la semana pasada
+        if (comparedFor !== date.value || !compare.value) {
+            compare.value = weekAgo(date.value);
+            comparedFor = date.value;
+        }
         $('scNextIn').textContent = silent ? 'Actualizando…' : '';
         // Mientras llega otro día, lo que se ve es del anterior: se atenúa
         $('scBody').classList.toggle('loading', !silent);
@@ -267,7 +281,7 @@
         if (!silent) message('Consultando las ventas en Siigo. La primera vez de cada día puede tardar cerca de un minuto…');
 
         try {
-            const response = await fetch(root.dataset.url + '&date=' + encodeURIComponent(date.value) + (selected.size ? '&stores=' + [...selected].join(',') : ''), { headers: { Accept: 'application/json' } });
+            const response = await fetch(root.dataset.url + '&date=' + encodeURIComponent(date.value) + (compare.value && compare.value !== date.value ? '&compare=' + encodeURIComponent(compare.value) : '') + (selected.size ? '&stores=' + [...selected].join(',') : ''), { headers: { Accept: 'application/json' } });
             const data = await response.json();
             if (id !== current) return;
             if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : data.message);
@@ -375,6 +389,7 @@
     document.addEventListener('click', (event) => { if (!event.composedPath().includes($('scFilter'))) togglePanel(false); });
     document.addEventListener('keydown', (event) => { if (event.key === 'Escape') togglePanel(false); });
     date.addEventListener('change', () => date.value && load());
+    compare.addEventListener('change', () => load());
     $('scPrev').addEventListener('click', () => move(-1));
     $('scNext').addEventListener('click', () => move(1));
     load();

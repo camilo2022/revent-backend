@@ -61,7 +61,7 @@ class SalesComplianceSiigoController extends Controller
         try {
             $stores = array_map('intval', array_filter(explode(',', (string) $request->validated('stores'))));
 
-            return response()->json($this->compliance->day($request->validated('date'), $stores));
+            return response()->json($this->compliance->day($request->validated('date'), $stores, $request->validated('compare')));
         } catch (\Throwable $e) {
             report($e);
 

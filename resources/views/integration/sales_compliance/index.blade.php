@@ -37,6 +37,10 @@
             <input type="date" id="scDate" value="{{ $today }}" max="{{ $today }}" aria-label="Día">
             <button type="button" id="scNext" aria-label="Día siguiente">›</button>
         </div>
+        <div class="sc-compare" title="Por defecto es el mismo día de la semana pasada">
+            <label for="scCompare">Comparar con</label>
+            <input type="date" id="scCompare" max="{{ $today }}" aria-label="Día contra el que se compara">
+        </div>
         <button type="button" class="sc-capture" id="scCapture" title="Arma una imagen con todas las tiendas, la descarga y la deja copiada">Crear imagen</button>
     </div>
 

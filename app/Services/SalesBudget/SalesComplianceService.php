@@ -25,8 +25,11 @@ class SalesComplianceService
     ) {
     }
 
-    /** @param int[] $only tiendas a mostrar (vacío = todas); los totales y la semana pasada son solo de ellas */
-    public function day(string $date, array $only = []): array
+    /**
+     * @param int[] $only tiendas a mostrar (vacío = todas); los totales y la comparación son solo de ellas
+     * @param string|null $compareDate día contra el que se compara; sin él, el mismo día de la semana pasada
+     */
+    public function day(string $date, array $only = [], ?string $compareDate = null): array
     {
         $isToday = $date === now()->toDateString();
         $all = $this->warehouses->all();
@@ -35,7 +38,8 @@ class SalesComplianceService
         $day = $this->sales->day($date);
         // Hora hasta la que se mira: hoy, la de los datos (un corte se cierra cuando ya se consultó después de su hora); un día pasado, completo
         $clock = $isToday ? Carbon::parse($day['updated_at'])->format('H:i:s') : '24:00:00';
-        $lastWeekDate = Carbon::parse($date)->subWeek()->toDateString();
+        $weekAgoDate = Carbon::parse($date)->subWeek()->toDateString();
+        $lastWeekDate = $compareDate ?: $weekAgoDate;
         $lastWeek = $this->sales->day($lastWeekDate);
 
         $byWarehouse = [];
@@ -86,6 +90,7 @@ class SalesComplianceService
             'total' => $total,
             'last_week' => [
                 'date' => $lastWeekDate,
+                'is_week_ago' => $lastWeekDate === $weekAgoDate,
                 'total' => round($lastWeekSales),
                 'difference' => round($total['total'] - $lastWeekSales),
             ],
