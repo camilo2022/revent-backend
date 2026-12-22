@@ -5,6 +5,7 @@ namespace App\Services\Siigo;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 
 /**
  * Pausas y reintentos al crear documentos en Siigo (órdenes de compra, traslados).
@@ -71,9 +72,20 @@ class SiigoRetryPolicy
             5,
             fn (int $attempt) => $attempt * 5000,
             fn (\Throwable $e) => $e instanceof ConnectionException
-                || ($e instanceof RequestException && in_array($e->response->status(), [502, 503, 504], true)),
+                || ($e instanceof RequestException && $this->isTransientFault($e->response)),
             $throw
         );
+    }
+
+    /**
+     * Fallas pasajeras del servidor de Siigo: sin servicio (502/503/504) o un 400 "The ConnectionString property has not
+     * been initialized", que es una instancia suya mal configurada y a los segundos la misma consulta funciona.
+     * Solo se usa para CONSULTAS: nunca para decidir si se reenvía la creación de un documento.
+     */
+    public function isTransientFault(Response $response): bool
+    {
+        return in_array($response->status(), [502, 503, 504], true)
+            || ($response->status() === 400 && str_contains($response->body(), 'ConnectionString property has not been initialized'));
     }
 
     /** Espera creciente al leer la orden recién creada: paso * número de intento. */

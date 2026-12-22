@@ -693,7 +693,9 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
 
     private function consultar_documento(string $token, string|int $id): array
     {
-        $response = $this->siigo($token)
+        // El traslado ya está creado: si esta lectura falla por una falla pasajera de Siigo se reintenta antes de dar error,
+        // para no reportar como fallido (y que lo reenvíen) un traslado que sí quedó
+        $response = app(SiigoRetryPolicy::class)->retryWhenUnavailable(app(SiigoClient::class)->services($token)->asJson(), false)
             ->get(self::PATH_TRANSFER_VIEW, ['id' => $id]);
 
         if (!$response->successful()) {
@@ -705,10 +707,23 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
 
     private function obtener_datos_usuario(string $token): array
     {
-        $response = app(SiigoClient::class)->userSettings($token);
+        $retry = app(SiigoRetryPolicy::class);
+
+        // Una falla pasajera de Siigo no es un token malo: se reintenta antes de pedir uno nuevo
+        for ($intento = 1; ; $intento++) {
+            $response = app(SiigoClient::class)->userSettings($token);
+
+            if ($response->successful() || $intento >= 4 || !$retry->isTransientFault($response)) {
+                break;
+            }
+
+            sleep($intento * 2);
+        }
 
         if (!$response->successful()) {
-            return [[], [$this->error_general('TOKEN', 'El token no sirve o expiró, genera uno nuevo')]];
+            return [[], [$this->error_general('TOKEN', $retry->isTransientFault($response)
+                ? 'Siigo está colapsado y no respondió. Intenta de nuevo en unos minutos.'
+                : 'El token no sirve o expiró, genera uno nuevo')]];
         }
 
         $data = $response->json();
