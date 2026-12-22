@@ -132,7 +132,11 @@ class TransferApprovalSiigoController extends Controller
             return ['response' => $this->error("No tiene acceso a la bodega {$note['transit']['name']}.", 403)];
         }
 
-        $available = $this->approval->availability($token, array_column($note['items'], 'code'), (int) $note['transit']['id']);
+        try {
+            $available = $this->approval->availability($token, array_column($note['items'], 'code'), (int) $note['transit']['id']);
+        } catch (\DomainException $e) {
+            return ['response' => $this->error($e->getMessage(), 503)];
+        }
 
         $note['items'] = array_map(function ($item) use ($available) {
             $item['available'] = $available[$item['code']] ?? 0;

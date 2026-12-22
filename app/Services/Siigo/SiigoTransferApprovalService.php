@@ -18,6 +18,7 @@ class SiigoTransferApprovalService
     private const TRANSFER_NOTE = 23;
     private const PATH_TRANSFER_VIEW = '/ACEntryApi/api/v1/WarehouseTransfer/GetDataView';
     private const SEARCH_PAGES = 3;
+    private const QUERY_ATTEMPTS = 4;
     private const ACCEPT_ANY = '*/*';
 
     public function __construct(private SiigoClient $client, private SiigoTransferNTPdfService $notes)
@@ -115,7 +116,7 @@ class SiigoTransferApprovalService
         $productIds = $this->product_ids($userToken, $codes);
         $date = now()->format('Ymd');
 
-        $responses = $this->pool($userToken, collect($productIds)->map(fn ($id) => [
+        $responses = $this->pool_retrying($userToken, collect($productIds)->map(fn ($id) => [
             'type' => 1,
             'browserID' => '67',
             'query' => '',
@@ -143,7 +144,7 @@ class SiigoTransferApprovalService
         $pending = array_values($codes);
 
         for ($page = 0; $page < self::SEARCH_PAGES && $pending; $page++) {
-            $responses = $this->pool($userToken, collect($pending)->mapWithKeys(fn ($code) => [$code => [
+            $responses = $this->pool_retrying($userToken, collect($pending)->mapWithKeys(fn ($code) => [$code => [
                 'type' => 1,
                 'browserID' => '33',
                 'query' => $code,
@@ -189,6 +190,40 @@ class SiigoTransferApprovalService
                     ->post(config('siigo.endpoints.services.autocomplete'), $body);
             }
         });
+    }
+
+    /**
+     * Siigo responde a veces 400 ("The ConnectionString property has not been initialized") a consultas que
+     * un instante después funcionan. Sin reintentar, esa falla se leía como "0 disponibles" y cambiaba de un código a otro.
+     *
+     * @param  array<string,array> $bodies código => cuerpo de la petición
+     * @return array<string,Response>
+     *
+     * @throws \DomainException si alguna consulta sigue fallando después de los reintentos
+     */
+    private function pool_retrying(string $userToken, array $bodies): array
+    {
+        $responses = [];
+        $pending = $bodies;
+
+        for ($attempt = 1; $attempt <= self::QUERY_ATTEMPTS && $pending; $attempt++) {
+            if ($attempt > 1) {
+                sleep(1);
+            }
+
+            foreach ($this->pool($userToken, $pending) as $code => $response) {
+                if ($response instanceof Response && $response->successful()) {
+                    $responses[$code] = $response;
+                    unset($pending[$code]);
+                }
+            }
+        }
+
+        if ($pending) {
+            throw new \DomainException('Siigo no respondió las existencias de ' . implode(', ', array_keys($pending)) . '. Inténtalo de nuevo en unos minutos.');
+        }
+
+        return $responses;
     }
 
     private function decode($response): array
