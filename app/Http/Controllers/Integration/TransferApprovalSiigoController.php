@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Integration\TransferApproval\ConfirmRequest;
 use App\Http\Requests\Integration\TransferApproval\SearchRequest;
 use App\Jobs\ImportMasiveTransferSiigoJob;
+use App\Services\Siigo\SiigoIncompleteDataException;
 use App\Services\Siigo\SiigoTransferApprovalService;
 use App\Services\Siigo\SiigoUserService;
 use Illuminate\Support\Facades\Cache;
@@ -119,7 +120,11 @@ class TransferApprovalSiigoController extends Controller
             return ['response' => $this->error($user['message'], 401)];
         }
 
-        $found = $this->approval->find($query);
+        try {
+            $found = $this->approval->find($query);
+        } catch (SiigoIncompleteDataException $e) {
+            return ['response' => $this->incomplete($e)];
+        }
 
         if (!$found['note']) {
             return ['response' => $this->error($found['error'], 404)];
@@ -134,8 +139,8 @@ class TransferApprovalSiigoController extends Controller
 
         try {
             $available = $this->approval->availability($token, array_column($note['items'], 'code'), (int) $note['transit']['id']);
-        } catch (\DomainException $e) {
-            return ['response' => $this->error($e->getMessage(), 503)];
+        } catch (SiigoIncompleteDataException $e) {
+            return ['response' => $this->incomplete($e)];
         }
 
         $note['items'] = array_map(function ($item) use ($available) {
@@ -169,5 +174,11 @@ class TransferApprovalSiigoController extends Controller
     private function error(string $message, int $status = 422)
     {
         return response()->json(['success' => false, 'message' => $message], $status);
+    }
+
+    /** Siigo no entregó todo: no se muestra nada a medias y la pantalla ofrece reintentar. */
+    private function incomplete(SiigoIncompleteDataException $e)
+    {
+        return response()->json(['success' => false, 'retry' => true, 'message' => $e->getMessage()], 503);
     }
 }

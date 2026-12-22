@@ -198,10 +198,30 @@
         const data = await response.json().catch(function () { return {}; });
 
         if (!response.ok || data.success === false) {
-            throw new Error(data.message || 'Ocurrio un error inesperado. Intenta de nuevo.');
+            const error = new Error(data.message || 'Ocurrio un error inesperado. Intenta de nuevo.');
+            error.retry = data.retry === true;
+
+            throw error;
         }
 
         return data;
+    }
+
+    // Siigo no trajo toda la informacion: no se muestra nada a medias y se ofrece reintentar
+    function retryPrompt(error, title, onRetry) {
+        Swal.fire({
+            icon: 'warning',
+            title: title,
+            text: error.message,
+            showCancelButton: true,
+            confirmButtonText: 'Reintentar',
+            cancelButtonText: 'Cerrar',
+            confirmButtonColor: '#16a34a'
+        }).then(function (result) {
+            if (result.isConfirmed) {
+                onRetry();
+            }
+        });
     }
 
     function quantityInputs() {
@@ -362,7 +382,11 @@
 
             Swal.fire({ icon: 'success', title: 'Nota encontrada', timer: 1200, showConfirmButton: false });
         } catch (error) {
-            Swal.fire({ icon: 'warning', title: 'No se puede continuar', text: error.message, confirmButtonColor: '#16a34a' });
+            if (error.retry) {
+                retryPrompt(error, 'Siigo no trajo la informacion completa', function () { form.requestSubmit(); });
+            } else {
+                Swal.fire({ icon: 'warning', title: 'No se puede continuar', text: error.message, confirmButtonColor: '#16a34a' });
+            }
         } finally {
             submitBtn.disabled = false;
             submitBtn.classList.remove('is-loading');
@@ -437,7 +461,11 @@
 
             resetView();
         } catch (error) {
-            Swal.fire({ icon: 'error', title: 'No se pudo confirmar', text: error.message, confirmButtonColor: '#d33' });
+            if (error.retry) {
+                retryPrompt(error, 'Siigo no trajo la informacion completa', function () { confirmBtn.click(); });
+            } else {
+                Swal.fire({ icon: 'error', title: 'No se pudo confirmar', text: error.message, confirmButtonColor: '#d33' });
+            }
         } finally {
             confirmBtn.disabled = false;
         }

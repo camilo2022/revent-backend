@@ -45,20 +45,23 @@ class SiigoTransferApprovalService
             return $this->fail('No se encontró la nota de traslado en Siigo.');
         }
 
-        $view = $this->client->services($token)
-            ->replaceHeaders(['Accept' => self::ACCEPT_ANY])
-            ->asJson()
-            ->get(self::PATH_TRANSFER_VIEW, ['id' => $document['ACEntryID']]);
+        $view = retry(self::QUERY_ATTEMPTS, function () use ($token, $document) {
+            $response = $this->client->services($token)
+                ->replaceHeaders(['Accept' => self::ACCEPT_ANY])
+                ->asJson()
+                ->get(self::PATH_TRANSFER_VIEW, ['id' => $document['ACEntryID']]);
 
-        if (!$view->successful()) {
-            return $this->fail('No fue posible leer la nota de traslado en Siigo.');
-        }
+            return $response->successful() ? $response : throw new SiigoIncompleteDataException('no se pudo leer la nota');
+        }, 1000);
 
         if ($view->json('IsAnnulled')) {
             return $this->fail('La nota de traslado está anulada.');
         }
 
-        $items = $this->notes->parse_transfer_items($this->notes->transfer_note_html($token, $document['ACEntryID']));
+        $html = retry(self::QUERY_ATTEMPTS, fn () => $this->notes->transfer_note_html($token, $document['ACEntryID'])
+            ?? throw new SiigoIncompleteDataException('no se pudo leer el detalle de la nota'), 1000);
+
+        $items = $this->notes->parse_transfer_items($html);
 
         if (empty($items)) {
             return $this->fail('La nota de traslado no tiene productos.');
@@ -199,7 +202,7 @@ class SiigoTransferApprovalService
      * @param  array<string,array> $bodies código => cuerpo de la petición
      * @return array<string,Response>
      *
-     * @throws \DomainException si alguna consulta sigue fallando después de los reintentos
+     * @throws SiigoIncompleteDataException si alguna consulta sigue fallando después de los reintentos
      */
     private function pool_retrying(string $userToken, array $bodies): array
     {
@@ -220,7 +223,7 @@ class SiigoTransferApprovalService
         }
 
         if ($pending) {
-            throw new \DomainException('Siigo no respondió las existencias de ' . implode(', ', array_keys($pending)) . '. Inténtalo de nuevo en unos minutos.');
+            throw new SiigoIncompleteDataException('faltaron las existencias de ' . implode(', ', array_keys($pending)));
         }
 
         return $responses;
