@@ -13,7 +13,9 @@ use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Collection;
@@ -158,17 +160,29 @@ class ImportMasiveTransferSiigoJob implements ShouldQueue
 
         $detalles = $this->agrupar_duplicados($this->transfer['traslado_detalles']->toArray());
 
-        $errors = array_merge($errors, $this->validar_permiso_bodega($detalles, $user));
+        // Validación: solo consultas a Siigo, todavía no se crea nada. Si Siigo falla aquí (tras los reintentos) se avisa con claridad
+        // que no se creó ningún traslado, en vez del "puede haber traslados ya creados" de un fallo inesperado.
+        try {
+            $errors = array_merge($errors, $this->validar_permiso_bodega($detalles, $user));
 
-        [$detalles, $validate] = $this->buscar_producto($token, $detalles);
-        $errors = array_merge($errors, $validate);
-
-        $errors = array_merge($errors, $this->validar_bodega_salida($token, $detalles, $config));
-        $errors = array_merge($errors, $this->validar_bodega_entrada($token, $detalles, $config));
-
-        if ($config['tipo'] == 'TRANSITO') {
-            [$detalles, $validate] = $this->validar_bodega_transito($detalles);
+            [$detalles, $validate] = $this->buscar_producto($token, $detalles);
             $errors = array_merge($errors, $validate);
+
+            $errors = array_merge($errors, $this->validar_bodega_salida($token, $detalles, $config));
+            $errors = array_merge($errors, $this->validar_bodega_entrada($token, $detalles, $config));
+
+            if ($config['tipo'] == 'TRANSITO') {
+                [$detalles, $validate] = $this->validar_bodega_transito($detalles);
+                $errors = array_merge($errors, $validate);
+            }
+        } catch (RequestException|ConnectionException $e) {
+            Log::error('Traslado masivo: Siigo no respondió al validar', ['email' => $this->email, 'error' => $e->getMessage()]);
+
+            $this->notificar_resultado($traslados, [
+                $this->error_general('SIIGO', 'Siigo está colapsado y no respondió al validar el archivo (se reintentó varias veces). No se creó ningún traslado: vuelve a enviar el archivo en unos minutos.'),
+            ]);
+
+            return;
         }
 
         if (empty($errors)) {
