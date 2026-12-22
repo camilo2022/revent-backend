@@ -22,7 +22,10 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
 {
     public const TITLE = 'dias';
 
-    public function __construct(private string $month, private string $baseMonth, private array $stores)
+    /** Encabezado del porcentaje de cada día cuando la plantilla sale con el presupuesto ya cargado. */
+    public const LOADED = 'porcentaje_cargado';
+
+    public function __construct(private string $month, private string $baseMonth, private array $stores, private bool $loaded = false)
     {
     }
 
@@ -32,7 +35,7 @@ class SalesBudgetDaysExport implements FromArray, WithColumnWidths, WithEvents, 
         $year = substr($this->month, 0, 4);
 
         return [
-            'bodega', "fecha_{$before}", "dia_{$before}", "venta_{$before}", "porcentaje_{$before}",
+            'bodega', "fecha_{$before}", "dia_{$before}", "venta_{$before}", $this->loaded ? self::LOADED : "porcentaje_{$before}",
             "fecha_{$year}", "dia_{$year}", 'porcentaje_nuevo', 'porcentaje_final', 'presupuesto_dia',
         ];
     }

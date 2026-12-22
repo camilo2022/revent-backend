@@ -56,12 +56,13 @@ class SalesComparisonTest extends TestCase
     {
         $this->mock(SiigoClient::class, function ($mock) use ($days) {
             $mock->shouldReceive('token')->andReturn('token');
-            // [hora, total, bodega, centro de costo (por defecto el de la tienda de la bodega), 'nc' si es nota crédito]
+            // [hora, total, bodega, centro de costo (por defecto el de la tienda de la bodega), 'nc' si es nota crédito, fecha del documento]
             $mock->shouldReceive('paginate')->andReturnUsing(fn ($endpoint, $query) => collect($days[$query['created_start']] ?? [])
                 ->filter(fn ($d) => str_contains($endpoint, 'credit') === (($d[4] ?? null) === 'nc'))
                 ->map(fn ($d) => [
                     'total' => $d[1],
                     'cost_center' => $d[3] ?? 1000 + $d[2],
+                    'date' => $d[5] ?? $query['created_start'],
                     'metadata' => ['created' => "{$query['created_start']}T{$d[0]}.12"],
                     'items' => [['warehouse' => ['id' => $d[2]], 'total' => $d[1]]],
                 ])->values()->all());
@@ -167,5 +168,29 @@ class SalesComparisonTest extends TestCase
         $api = $this->getJson('/api/sales_comparison/all?month=2026-12&base=2026-11&cut=2026-12-14')->assertOk()->json('data.comparison');
         $this->assertSame($this->data('month=2026-12&base=2026-11&cut=2026-12-14')['total'], $api['total']);
         $this->getJson('/api/sales_comparison/all?month=2026-12&cut=2026-12-15')->assertStatus(422)->assertJsonValidationErrors('cut');
+    }
+
+    public function test_cada_documento_cuenta_en_su_fecha_como_el_reporte_de_siigo(): void
+    {
+        $this->siigo([
+            // Black Friday: creada el 29 de noviembre con fecha del 2 de diciembre
+            '2025-11-29' => [['12:00:00', 700, 3, null, null, '2025-12-02'], ['13:00:00', 60, 3]],
+            '2025-12-05' => [['10:00:00', 400, 3]],
+            // Creada después del corte con fecha de antes: también cuenta, como en el reporte
+            '2025-12-20' => [['10:00:00', 30, 3, null, null, '2025-12-10']],
+            // Fechada después del corte: no cuenta
+            '2025-12-12' => [['10:00:00', 80, 3, null, null, '2025-12-16']],
+            // Una nota crédito sin centro de costo no aparece en el reporte por centro de costo
+            '2025-12-06' => [['10:00:00', 50, 3, 0, 'nc']],
+        ]);
+        $sales = app(SiigoSalesCacheService::class);
+        $sales->refreshMonth('2025-11', null, true);
+        $sales->refreshMonth('2025-12', null, true);
+
+        $data = $this->data('month=2026-12&cut=2026-12-14');
+        $alegra = collect($data['stores'])->firstWhere('id', 3);
+
+        $this->assertEquals(400 + 700 + 30, $alegra['last_year']);
+        $this->assertEquals(700, $data['periods']['last_year']['daily'][2]);
     }
 }

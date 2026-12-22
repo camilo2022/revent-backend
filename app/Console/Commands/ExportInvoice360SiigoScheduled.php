@@ -17,4 +17,16 @@ class ExportInvoice360SiigoScheduled extends DispatchesSiigoExport
     {
         return ExportInvoice360SiigoJob::class;
     }
+
+    /**
+     * Compras y productos siempre al día. El día 1 (cierre del mes anterior) se vuelve a consultar todo el mes en Siigo;
+     * los otros días, lo ya guardado se reutiliza y solo se consulta lo reciente.
+     */
+    protected function filters(): array
+    {
+        return parent::filters() + [
+            'refresh' => now()->day === 1,
+            'refresh_catalogs' => true,
+        ];
+    }
 }

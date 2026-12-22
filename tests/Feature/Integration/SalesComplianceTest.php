@@ -9,6 +9,7 @@ use App\Jobs\SyncUnicoSiigoJob;
 use App\Mail\SalesBudgetAccessLinkMail;
 use App\Mail\SalesBudgetTemplateMail;
 use App\Mail\SalesComplianceAccessLinkMail;
+use App\Services\SalesBudget\SalesAccumulatedService;
 use App\Services\SalesBudget\SalesBudgetImportService;
 use App\Services\SalesBudget\SalesBudgetStore;
 use App\Services\SalesBudget\SalesBudgetTemplateService;
@@ -364,19 +365,133 @@ class SalesComplianceTest extends TestCase
         $this->assertTrue(app(SiigoSalesCacheService::class)->hasMonth('2027-02'));
     }
 
+    // ------------------------------------------------------------------ Acumulado del mes
+
+    public function test_el_acumulado_compara_con_el_presupuesto_a_esta_hora_y_proyecta_con_el_año_pasado(): void
+    {
+        $this->travelTo('2026-12-03 11:00:00');
+        app(SalesBudgetStore::class)->save('2026-12', [
+            3 => ['name' => 'x', 'total' => 3000, 'days' => [
+                '2026-12-01' => ['percent' => 10, 'amount' => 300],
+                '2026-12-02' => ['percent' => 10, 'amount' => 300],
+                '2026-12-03' => ['percent' => 10, 'amount' => 1000],
+                '2026-12-04' => ['percent' => 70, 'amount' => 1400],
+            ]],
+        ]);
+        $this->siigo([
+            '2025-12-01' => [['10:00:00', 100, [3]]],
+            '2025-12-03' => [['10:00:00', 100, [3]], ['15:00:00', 300, [3]]],
+            '2025-12-20' => [['12:00:00', 500, [3]], ['12:00:00', 999, [24], 491]],
+            '2026-12-01' => [['12:00:00', 200, [3]]],
+            '2026-12-02' => [['12:00:00', 250, [3]], ['13:00:00', 50, [3], 197, true]],
+            '2026-12-03' => [['10:30:00', 150, [3]], ['10:40:00', 70, [24], 491]],
+        ]);
+        // El año pasado, sincronizado como mes cerrado
+        app(SiigoSalesCacheService::class)->refreshMonth('2025-12');
+
+        $month = app(SalesAccumulatedService::class)->month('2026-12-03');
+        $alegra = collect($month['stores'])->firstWhere('id', 3);
+        $portal = collect($month['stores'])->firstWhere('id', 24);
+
+        // Vendió 200 + 250 - 50 + 150; le tocaban 300 + 300 y de hoy 12% de 1000 (a las 11)
+        $this->assertEquals(550, $alegra['sales']);
+        $this->assertEquals(720, $alegra['budget']);
+        $this->assertEquals(-170, $alegra['difference']);
+        $this->assertSame(76.4, $alegra['percent']);
+        $this->assertEquals(3000, $alegra['budget_month']);
+        // El año pasado, al 3 a esta misma hora, llevaba 200 de 1000: la proyección es 550 / 20%
+        $this->assertEquals(200, $alegra['last_year']);
+        $this->assertEquals(1000, $alegra['last_year_month']);
+        $this->assertSame(20.0, $alegra['share']);
+        $this->assertEquals(2750, $alegra['projection']);
+        $this->assertSame('store', $alegra['projection_basis']);
+        // Portal no vendía a esta fecha: se proyecta con la proporción de las tiendas que sí (200 de 1000)
+        $this->assertSame('total', $portal['projection_basis']);
+        $this->assertEquals(350, $portal['projection']);
+        $this->assertNull($portal['budget']);
+        // El total: el cumplimiento solo de las tiendas con presupuesto y la venta de todas
+        $this->assertEquals(620, $month['total']['sales']);
+        $this->assertEquals(720, $month['total']['budget']);
+        $this->assertSame('2025-12', $month['base']['month']);
+        $this->assertTrue($month['base']['available']);
+    }
+
+    public function test_el_acumulado_de_un_dia_pasado_cuenta_todo_el_presupuesto_de_ese_dia(): void
+    {
+        $this->travelTo('2026-12-05 09:00:00');
+        $this->budget('2026-12-03', [3 => 1000]);
+        $this->siigo(['2026-12-03' => [['21:00:00', 800, [3]]]]);
+
+        $month = app(SalesAccumulatedService::class)->month('2026-12-03', [3]);
+
+        $this->assertEquals(1000, $month['total']['budget']);
+        $this->assertSame(80.0, $month['total']['percent']);
+        // El año pasado no está sincronizado ni guardado: no hay proyección
+        $this->assertFalse($month['base']['available']);
+        $this->assertNull($month['total']['projection']);
+    }
+
+    public function test_el_acumulado_de_un_mes_viejo_sin_sincronizar_avisa_y_no_muestra_ceros(): void
+    {
+        $this->travelTo('2026-12-21 09:00:00');
+        $this->siigo([]);
+
+        $this->getJson($this->signed('siigo.sales_compliance_accumulated') . '&date=2026-07-15')
+            ->assertStatus(422)
+            ->assertJsonPath('message', 'Ese mes no está sincronizado: no se puede sumar desde aquí. Elige un mes más reciente.');
+    }
+
+    public function test_la_tienda_nueva_se_proyecta_igual_aunque_se_filtre_sola(): void
+    {
+        $this->travelTo('2026-12-03 11:00:00');
+        $this->siigo([
+            '2025-12-03' => [['10:00:00', 200, [3]]],
+            '2025-12-20' => [['12:00:00', 800, [3]]],
+            '2026-12-03' => [['10:30:00', 70, [24], 491]],
+        ]);
+        app(SiigoSalesCacheService::class)->refreshMonth('2025-12');
+
+        $alone = app(SalesAccumulatedService::class)->month('2026-12-03', [24]);
+
+        $this->assertSame(['24 - PORTAL'], array_column($alone['stores'], 'name'));
+        $this->assertSame('total', $alone['stores'][0]['projection_basis']);
+        $this->assertEquals(350, $alone['stores'][0]['projection']);
+    }
+
+    public function test_si_el_mes_base_no_tiene_ese_dia_se_toma_completo(): void
+    {
+        $this->travelTo('2027-03-30 10:00:00');
+        $this->siigo([
+            '2027-02-10' => [['09:00:00', 400, [3]]],
+            '2027-02-28' => [['20:00:00', 100, [3]]],
+            '2027-03-30' => [['09:00:00', 50, [3]]],
+        ]);
+        app(SiigoSalesCacheService::class)->refreshMonth('2027-02');
+
+        $month = app(SalesAccumulatedService::class)->month('2027-03-30', [3], '2027-02');
+
+        // Febrero no tiene 30: cuenta completo, también lo de las 8 p. m. del 28
+        $this->assertEquals(500, $month['stores'][0]['last_year']);
+        $this->assertFalse($month['base']['until_clock']);
+    }
+
     // ------------------------------------------------------------------ Acceso
 
     public function test_solo_se_entra_con_el_enlace_firmado(): void
     {
         $this->siigo([]);
 
-        foreach (['sales_compliance', 'sales_compliance_data', 'sales_budget', 'sales_budget_status', 'sales_budget_template'] as $route) {
+        foreach (['sales_compliance', 'sales_compliance_data', 'sales_compliance_accumulated', 'sales_budget', 'sales_budget_status', 'sales_budget_template'] as $route) {
             $this->get(route("siigo.{$route}"))->assertForbidden();
         }
         $this->post(route('siigo.sales_budget_confirm'))->assertForbidden();
 
         $this->get($this->signed('siigo.sales_compliance'))->assertOk();
         $this->getJson($this->signed('siigo.sales_compliance_data') . '&date=' . now()->toDateString())->assertOk();
+        // La fecha de comparación y el mes con que se proyecta van fuera de la firma
+        $this->getJson($this->signed('siigo.sales_compliance_data') . '&date=' . now()->toDateString() . '&compare=' . now()->subWeek()->toDateString())->assertOk();
+        $this->getJson($this->signed('siigo.sales_compliance_accumulated') . '&date=' . now()->toDateString() . '&base=' . now()->subYear()->format('Y-m') . '&stores=3')->assertOk();
+        $this->getJson($this->signed('siigo.sales_compliance_accumulated') . '&date=' . now()->toDateString() . '&base=' . now()->format('Y-m'))->assertStatus(422);
         $this->getJson($this->signed('siigo.sales_compliance_data') . '&date=' . now()->addDay()->toDateString())->assertStatus(422);
 
         $expired = $this->signed('siigo.sales_compliance');
@@ -451,6 +566,47 @@ class SalesComplianceTest extends TestCase
         $this->assertEqualsWithDelta(0.5 * 31 / 495, $alegra['2027-01-31']['percent'], 0.00001);
         // Portal no tiene historia: toma el porcentaje promedio de las demás
         $this->assertEqualsWithDelta(31 / 496, $result['stores'][24]['days']['2027-01-31']['percent'], 0.00001);
+    }
+
+    public function test_si_ya_hay_presupuesto_la_plantilla_sale_con_el_y_se_puede_cambiar_un_dia(): void
+    {
+        $this->travelTo('2026-12-11 09:00:00');
+        $this->siigo([]);
+        // Alegra ya tiene presupuesto: 1.000 el día 1 y 100 cada uno de los otros 30 días
+        $days = [];
+        for ($d = 1; $d <= 31; $d++) {
+            $days[sprintf('2027-01-%02d', $d)] = ['percent' => 0, 'amount' => $d === 1 ? 1000 : 100];
+        }
+        app(SalesBudgetStore::class)->save('2027-01', [3 => ['name' => 'x', 'total' => 4000, 'days' => $days]]);
+
+        $path = tempnam(sys_get_temp_dir(), 'pre') . '.xlsx';
+        file_put_contents($path, app(SalesBudgetTemplateService::class)->file('2027-01', null)['content']);
+        $book = IOFactory::load($path);
+        $totals = $book->getSheetByName('presupuesto');
+        $sheet = $book->getSheetByName('dias');
+
+        // Sale con el total y el porcentaje de cada día; la tienda sin presupuesto, vacía
+        $this->assertSame(4000, $totals->getCell('D2')->getValue());
+        $this->assertNull($totals->getCell('D3')->getValue());
+        $this->assertSame('porcentaje_cargado', $sheet->getCell('E1')->getValue());
+        $this->assertEqualsWithDelta(0.25, $sheet->getCell('E2')->getValue(), 0.0000001);
+
+        // Cargada sin cambios (a la tienda nueva se le pone su total), lo que ya estaba queda igual
+        $totals->setCellValue('D3', 3100);
+        (new Xlsx($book))->setPreCalculateFormulas(false)->save($path);
+        $same = app(SalesBudgetImportService::class)->read($path);
+        $this->assertSame([], $same['errors']);
+        $this->assertSame(1000, $same['stores'][3]['days']['2027-01-01']['amount']);
+        $this->assertSame(100, $same['stores'][3]['days']['2027-01-31']['amount']);
+        $this->assertSame(4000, array_sum(array_column($same['stores'][3]['days'], 'amount')));
+
+        // Se cambia solo el día 1 al 10%: los otros se reparten el resto en la misma proporción que tenían
+        $sheet->setCellValue('H2', 0.1);
+        (new Xlsx($book))->setPreCalculateFormulas(false)->save($path);
+        $changed = app(SalesBudgetImportService::class)->read($path)['stores'][3]['days'];
+
+        $this->assertSame(400, $changed['2027-01-01']['amount']);
+        $this->assertSame(120, $changed['2027-01-31']['amount']);
     }
 
     public function test_las_columnas_se_leen_por_el_encabezado_y_no_por_la_letra(): void

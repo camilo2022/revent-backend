@@ -106,7 +106,7 @@ class ExportsTest extends TestCase
                 ->assertJsonPath('data.export.emails', config('siigo.mail.exports'));
 
             Queue::assertPushed($job, function ($pushed) {
-                return $pushed->filters === ['created_start' => '2026-03-01 00:00:00', 'created_end' => '2026-03-31 23:59:59', 'page_size' => 100]
+                return $pushed->filters === ['created_start' => '2026-03-01 00:00:00', 'created_end' => '2026-03-31 23:59:59', 'page_size' => 100, 'refresh' => false]
                     && $pushed->notifyEmail == config('siigo.mail.exports');
             });
             Queue::assertPushedOn('reports', $job);
@@ -128,9 +128,9 @@ class ExportsTest extends TestCase
         $this->postJson($this->url('invoice'), [])->assertStatus(202);
 
         $pushed = Queue::pushed(ExportInvoiceSiigoJob::class)->values();
-        $this->assertSame(['created_start' => '2026-02-05 00:00:00', 'created_end' => '2026-02-10 00:00:00', 'page_size' => 200], $pushed[0]->filters);
+        $this->assertSame(['created_start' => '2026-02-05 00:00:00', 'created_end' => '2026-02-10 00:00:00', 'page_size' => 200, 'refresh' => false], $pushed[0]->filters);
         $this->assertSame([$email], $pushed[0]->notifyEmail);
-        $this->assertSame(['created_start' => '2026-11-01 00:00:00', 'created_end' => '2026-11-30 23:59:59', 'page_size' => 100], $pushed[1]->filters);
+        $this->assertSame(['created_start' => '2026-11-01 00:00:00', 'created_end' => '2026-11-30 23:59:59', 'page_size' => 100, 'refresh' => false], $pushed[1]->filters);
 
         Carbon::setTestNow();
     }

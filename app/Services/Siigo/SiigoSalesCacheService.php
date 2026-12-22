@@ -13,8 +13,10 @@ use Illuminate\Support\Facades\Cache;
  * Se guardan en la caché de ARCHIVOS, aparte de la caché de la base de datos: un mes cerrado se consulta una sola vez
  * y un cache:clear normal no lo borra. Solo se guarda hora, bodega, valor y tipo; nada del cliente.
  *
- * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0), centro de costo].
- * Los guardados antes de 2026-12-16 no traen el centro de costo.
+ * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0), centro de costo] y, solo
+ * si la fecha del documento no es la del día en que se creó, esa fecha (Y-m-d) de sexta. Los movimientos se guardan por día de
+ * creación; el comparativo los vuelve a agrupar por fecha del documento, como el reporte de Siigo.
+ * Los guardados antes de 2026-12-16 no traen el centro de costo, ni los de antes de 2026-12-22 la fecha del documento.
  */
 class SiigoSalesCacheService
 {
@@ -42,7 +44,7 @@ class SiigoSalesCacheService
         return $this->store()->get(self::MONTHS_KEY, []);
     }
 
-    /** @return array<string,array<int,array{0:string,1:int,2:float,3:int,4?:int}>> movimientos por fecha (Y-m-d) */
+    /** @return array<string,array<int,array{0:string,1:int,2:float,3:int,4?:int,5?:string}>> movimientos por fecha de creación (Y-m-d) */
     public function month(string $month): array
     {
         return $this->store()->get(self::MONTH_PREFIX . $month)['days'] ?? [];
@@ -134,6 +136,12 @@ class SiigoSalesCacheService
         }
 
         return $totals;
+    }
+
+    /** Movimientos ya guardados de un día suelto, sin consultar Siigo (null si no está guardado). */
+    public function storedDay(string $date): ?array
+    {
+        return $this->store()->get(self::DAY_PREFIX . $date)['movements'] ?? null;
     }
 
     /* ----------------------------------------------------------------- Un día (tablero) */
@@ -254,6 +262,8 @@ class SiigoSalesCacheService
             'amount' => round(($creditNote ? -1 : 1) * (float) ($document['total'] ?? 0), 2),
             'invoices' => $creditNote ? 0 : 1,
             'cost_center' => (int) ($document['cost_center'] ?? 0),
+            // Fecha que lleva el documento: puede ser otra que la de creación (facturas hechas antes con fecha de otro día)
+            'document_date' => substr((string) ($document['date'] ?? ''), 0, 10),
             'warehouses' => collect($document['items'] ?? [])->pluck('warehouse.id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all(),
         ];
     }
@@ -295,14 +305,14 @@ class SiigoSalesCacheService
         $stores = $this->storesByCostCenter($documents);
 
         return collect($documents)
-            ->map(fn ($document) => [
+            ->map(fn ($document) => array_merge([
                 $document['time'],
                 // Con productos de varias bodegas (ej. una devolución de un par de otra tienda), cuenta para la tienda que hizo el documento
                 count($document['warehouses']) === 1 ? $document['warehouses'][0] : ($stores[$document['cost_center']] ?? $document['warehouses'][0] ?? 0),
                 $document['amount'],
                 $document['invoices'],
                 $document['cost_center'] ?? 0,
-            ])
+            ], !empty($document['document_date']) && $document['document_date'] !== $date ? [$document['document_date']] : []))
             ->sortBy(0)
             ->values()
             ->all();

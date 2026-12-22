@@ -16,6 +16,9 @@ class SalesComparisonService
     /** Días que la caché guarda sueltos los días de un mes no sincronizado (igual que SiigoSalesCacheService). */
     private const LOOSE_DAYS = 60;
 
+    /** @var array<string,array> meses ya leídos en esta consulta */
+    private array $months = [];
+
     public function __construct(private SiigoSalesCacheService $sales, private SiigoSalesWarehousesService $warehouses)
     {
     }
@@ -74,7 +77,11 @@ class SalesComparisonService
         ];
     }
 
-    /** Venta de un mes del día 1 al día de corte (o el último día del mes, si tiene menos días), por tienda y por día. */
+    /**
+     * Venta de un mes del día 1 al día de corte (o el último día del mes, si tiene menos días), por tienda y por día.
+     * Como el reporte de Siigo, cada documento cuenta en su fecha (no en el día en que se creó): se leen también el mes
+     * anterior y el siguiente, porque hay facturas hechas antes con fecha de otro mes (Black Friday) y notas crédito tardías.
+     */
     private function period(string $month, int $cutDay, ?string $clock): array
     {
         $start = Carbon::createFromFormat('!Y-m', $month);
@@ -91,47 +98,55 @@ class SalesComparisonService
             return ['available' => false, 'reason' => 'not_synced'] + $period;
         }
 
-        $moved = config('siigo.sales_compliance.moved_warehouses');
-        $stores = $this->warehouses->all();
+        $from = $start->toDateString();
+        $to = $start->copy()->day($lastDay)->toDateString();
         $byDay = [];
-        $days = $synced ? $this->sales->month($month) : [];
 
-        for ($day = 1; $day <= $lastDay; $day++) {
-            $date = $start->copy()->day($day);
+        foreach ($this->createdDays($month, $period) as $created => $movements) {
+            foreach ($movements as $movement) {
+                $date = $movement[5] ?? $created;
 
-            if ($date->isFuture()) {
-                break;
-            }
-
-            if ($synced) {
-                $movements = $days[$date->toDateString()] ?? [];
-                $period['updated_at'] = $this->sales->monthSavedAt($month);
-            } else {
-                $data = $this->sales->day($date->toDateString());
-                $movements = $data['movements'];
-                $period['updated_at'] = $data['updated_at'];
-
-                if ($date->isToday()) {
-                    $period['clock'] = Carbon::parse($data['updated_at'])->format('H:i:s');
+                if ($date < $from || $date > $to) {
+                    continue;
                 }
-            }
 
-            // El último día de un mes comparado, solo hasta la misma hora de hoy
-            $byDay[$day] = $clock && $day === $lastDay ? array_filter($movements, fn ($movement) => strcmp($movement[0], $clock) <= 0) : $movements;
+                // El día de corte de un mes comparado, solo lo creado hasta la misma hora de hoy
+                if ($clock && $created === $to && strcmp($movement[0], $clock) > 0) {
+                    continue;
+                }
+
+                $byDay[(int) substr($date, 8, 2)][] = $movement;
+            }
         }
 
+        foreach ([$start->copy()->subMonthNoOverflow(), $start->copy()->addMonthNoOverflow()] as $neighbor) {
+            foreach ($this->storedDays($neighbor->format('Y-m')) as $created => $movements) {
+                foreach ($movements as $movement) {
+                    $date = $movement[5] ?? null;
+
+                    if ($date !== null && $date >= $from && $date <= $to) {
+                        $byDay[(int) substr($date, 8, 2)][] = $movement;
+                    }
+                }
+            }
+        }
+
+        ksort($byDay);
         $excluded = array_flip(config('siigo.sales_compliance.excluded_cost_centers', []));
         $storeOf = $this->costCenterStores($byDay, $excluded);
+        $moved = config('siigo.sales_compliance.moved_warehouses');
+        $stores = $this->warehouses->all();
 
-        foreach ($byDay as $day => $movements) {
+        for ($day = 1; $day <= $lastDay; $day++) {
             $daily = 0;
 
-            foreach ($movements as $movement) {
+            foreach ($byDay[$day] ?? [] as $movement) {
                 [, $warehouse, $amount, $invoices] = $movement;
                 $costCenter = (int) ($movement[4] ?? 0);
 
-                // Como el reporte de Siigo por centro de costo: Administración no es una tienda
-                if (isset($excluded[$costCenter])) {
+                // Como el reporte de Siigo por centro de costo: Administración no es una tienda y un documento sin centro
+                // de costo no aparece (los guardados antes de que se guardara el centro de costo sí cuentan)
+                if (isset($excluded[$costCenter]) || (array_key_exists(4, $movement) && $costCenter === 0)) {
                     continue;
                 }
 
@@ -144,10 +159,68 @@ class SalesComparisonService
                 $daily += isset($stores[$warehouse]) ? $amount : 0;
             }
 
+            // Los días que todavía no llegan no van en la gráfica
+            if ($start->copy()->day($day)->isFuture()) {
+                break;
+            }
+
             $period['daily'][$day] = $daily;
         }
 
         return $period;
+    }
+
+    /**
+     * Movimientos del mes por día de creación: todo el mes, porque algo creado después del corte puede tener fecha anterior.
+     * Un mes sin sincronizar se pide día por día hasta hoy; hoy también trae la hora de los datos.
+     */
+    private function createdDays(string $month, array &$period): array
+    {
+        if ($period['synced']) {
+            $period['updated_at'] = $this->sales->monthSavedAt($month);
+
+            return $this->monthCached($month);
+        }
+
+        $start = Carbon::createFromFormat('!Y-m', $month);
+        $days = [];
+
+        for ($date = $start->copy(); $date->isSameMonth($start) && !$date->isFuture(); $date->addDay()) {
+            $data = $this->sales->day($date->toDateString());
+            $days[$date->toDateString()] = $data['movements'];
+            $period['updated_at'] = $data['updated_at'];
+
+            if ($date->isToday()) {
+                $period['clock'] = Carbon::parse($data['updated_at'])->format('H:i:s');
+            }
+        }
+
+        return $days;
+    }
+
+    /** Lo ya guardado de un mes vecino (sincronizado o días sueltos), sin consultar Siigo. */
+    private function storedDays(string $month): array
+    {
+        if ($this->sales->hasMonth($month)) {
+            return $this->monthCached($month);
+        }
+
+        $start = Carbon::createFromFormat('!Y-m', $month);
+        $days = [];
+
+        for ($date = $start->copy(); $date->isSameMonth($start) && !$date->isFuture(); $date->addDay()) {
+            if (($movements = $this->sales->storedDay($date->toDateString())) !== null) {
+                $days[$date->toDateString()] = $movements;
+            }
+        }
+
+        return $days;
+    }
+
+    /** Un mismo mes se lee una sola vez por consulta (el comparativo puede pedirlo hasta tres veces). */
+    private function monthCached(string $month): array
+    {
+        return $this->months[$month] ??= $this->sales->month($month);
     }
 
     /**

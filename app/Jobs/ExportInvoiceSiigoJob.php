@@ -7,6 +7,7 @@ use App\Exports\InvoiceSiigoMultiSheetExport;
 use App\Jobs\Concerns\LoadsSiigoCatalogs;
 use App\Jobs\Concerns\SendsExportMail;
 use App\Mail\ExportInvoiceSiigoMail;
+use App\Services\Siigo\SiigoInvoiceDocumentsCache;
 use App\Services\Siigo\SiigoSalesDocumentsService;
 use App\Services\SiigoInventoryService;
 use Illuminate\Bus\Queueable;
@@ -18,6 +19,9 @@ use Illuminate\Queue\SerializesModels;
 /**
  * Reporte de facturación de venta. El de facturación 360 es este mismo reporte con una hoja
  * adicional (la lógica 360 por factura): ver ExportInvoice360SiigoJob.
+ *
+ * Las facturas, notas crédito, compras y productos salen de lo guardado (SiigoInvoiceDocumentsCache) y solo se consulta
+ * en Siigo lo que falte; con el filtro refresh se consulta todo de nuevo y se actualiza lo guardado.
  */
 class ExportInvoiceSiigoJob implements ShouldQueue
 {
@@ -47,11 +51,18 @@ class ExportInvoiceSiigoJob implements ShouldQueue
 
         $sellers = $this->loadSellers($token, $this->filters);
         $costCenters = $this->loadCostCenters($token);
-        $invoices = $this->loadListing(config('siigo.endpoints.api.invoices'), $token, $this->filters);
-        $creditNotes = $this->loadListing(config('siigo.endpoints.api.credit_notes'), $token, $this->filters);
+        $cache = app(SiigoInvoiceDocumentsCache::class);
+        $refresh = !empty($this->filters['refresh']);
+        $start = $this->filters['created_start'];
+        $end = $this->filters['created_end'];
 
-        $purchases = $siigo->getPurchases($token, $this->filters);
-        $products = $siigo->getProducts($token, $this->filters);
+        $invoices = $cache->documents('invoices', $start, $end, $token, $refresh);
+        $creditNotes = $cache->documents('credit_notes', $start, $end, $token, $refresh);
+
+        // Los envíos programados traen siempre compras y productos al día
+        $refreshCatalogs = $refresh || !empty($this->filters['refresh_catalogs']);
+        $purchases = $cache->catalog('purchases', fn () => $siigo->getPurchases($token, $this->filters), $refreshCatalogs);
+        $products = $cache->catalog('products', fn () => $siigo->getProducts($token, $this->filters), $refreshCatalogs);
 
         if ($this->includes360()) {
             $documents = app(SiigoSalesDocumentsService::class)->byCostCenter(

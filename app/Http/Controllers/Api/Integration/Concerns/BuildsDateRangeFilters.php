@@ -27,6 +27,8 @@ trait BuildsDateRangeFilters
             'created_start' => $createdStart,
             'created_end' => $createdEnd,
             'page_size' => $validated['page_size'] ?? 100,
+            // Solo el reporte de facturación lo usa: volver a consultar en Siigo lo que ya estaba guardado
+            'refresh' => (bool) ($validated['refresh'] ?? false),
         ];
     }
 }

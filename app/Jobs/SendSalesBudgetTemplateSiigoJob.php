@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Mail\SalesBudgetTemplateMail;
+use App\Services\SalesBudget\SalesBudgetDatabase;
 use App\Services\SalesBudget\SalesBudgetTemplateService;
 use App\Services\Siigo\SiigoSalesCacheService;
 use Illuminate\Bus\Queueable;
@@ -28,8 +29,11 @@ class SendSalesBudgetTemplateSiigoJob implements ShouldQueue
     public int $tries = 1;
     public int $timeout = 3600;
 
-    /** @param int|null $warehouse tienda, o null para todas */
-    public function __construct(private string $month, private ?int $warehouse, private string $email)
+    /**
+     * @param int|null $warehouse tienda, o null para todas
+     * @param bool     $api       la pidió la API: se llena con el presupuesto de la base de datos y no con el de la web
+     */
+    public function __construct(private string $month, private ?int $warehouse, private string $email, private bool $api = false)
     {
         $this->onQueue('reports');
     }
@@ -46,6 +50,10 @@ class SendSalesBudgetTemplateSiigoJob implements ShouldQueue
         }
 
         Cache::forget(self::STATUS_PREFIX . $base);
+
+        if ($this->api) {
+            $template = $template->withBudgets(app(SalesBudgetDatabase::class));
+        }
 
         Mail::to($this->email)->send(new SalesBudgetTemplateMail($this->month, $base, $template->file($this->month, $this->warehouse)));
 
@@ -65,7 +73,7 @@ class SendSalesBudgetTemplateSiigoJob implements ShouldQueue
     }
 
     /** Pone la solicitud en cola, salvo que la misma persona ya haya pedido esa plantilla. */
-    public static function request(string $month, ?int $warehouse, string $email): void
+    public static function request(string $month, ?int $warehouse, string $email, bool $api = false): void
     {
         if (!Cache::add(self::requestKey($month, $warehouse, $email), true, now()->addHours(2))) {
             return;
@@ -77,7 +85,7 @@ class SendSalesBudgetTemplateSiigoJob implements ShouldQueue
             self::setStatus($base, 'en cola', 0);
         }
 
-        self::dispatch($month, $warehouse, $email);
+        self::dispatch($month, $warehouse, $email, $api);
     }
 
     /** @return array{state:string,percent:int}|null cómo va la sincronización de un mes de ventas */

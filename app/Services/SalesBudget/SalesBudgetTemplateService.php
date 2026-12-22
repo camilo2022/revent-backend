@@ -10,14 +10,26 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel as Format;
 use Maatwebsite\Excel\Facades\Excel;
 
-/** Datos de la plantilla del presupuesto: las ventas del mismo mes del año anterior, por tienda y por día. */
+/**
+ * Datos de la plantilla del presupuesto: las ventas del mismo mes del año anterior, por tienda y por día. Si el mes ya tiene
+ * presupuesto cargado, la plantilla sale con él (total y porcentaje de cada día), para cambiar solo lo necesario y volver a cargarla.
+ */
 class SalesBudgetTemplateService
 {
     /** Días con venta que le pueden faltar a una tienda para que su historia todavía sirva. */
     private const MISSING_DAYS = 3;
 
-    public function __construct(private SiigoSalesCacheService $sales, private SiigoSalesWarehousesService $warehouses)
+    public function __construct(private SiigoSalesCacheService $sales, private SiigoSalesWarehousesService $warehouses, private SalesBudgetStore $budgets)
     {
+    }
+
+    /** La misma plantilla, llenada con el presupuesto de otra fuente (la API guarda el suyo en la base de datos). */
+    public function withBudgets(SalesBudgetStore $budgets): static
+    {
+        $copy = clone $this;
+        $copy->budgets = $budgets;
+
+        return $copy;
     }
 
     /** Mes del año anterior del que salen las ventas. */
@@ -48,14 +60,14 @@ class SalesBudgetTemplateService
             $name .= '_' . Str::slug($stores[0]['name'], '_');
         }
 
-        $export = new SalesBudgetMultiSheetExport($month, self::baseMonth($month), $stores);
+        $export = new SalesBudgetMultiSheetExport($month, self::baseMonth($month), $stores, collect($stores)->contains(fn ($store) => $store['budget'] !== null));
 
         return ['name' => "{$name}.xlsx", 'store' => $label, 'content' => Excel::raw($export, Format::XLSX)];
     }
 
     /**
-     * @return array<int,array{id:int,name:string,total:float,has_history:bool,days:array}> una entrada por tienda; cada día trae
-     *         base_date, sales, percent (null si se calcula en el Excel) y date
+     * @return array<int,array{id:int,name:string,total:float,budget:?int,has_history:bool,days:array}> una entrada por tienda; budget
+     *         es el presupuesto ya cargado (null si no hay); cada día trae base_date, sales, percent (null si se calcula en el Excel) y date
      */
     public function build(string $month): array
     {
@@ -63,6 +75,7 @@ class SalesBudgetTemplateService
         $target = Carbon::createFromFormat('!Y-m', $month);
         $totals = $this->sales->monthTotals($base->format('Y-m'));
         $warehouses = $this->warehouses->all();
+        $loaded = $this->budgets->get($month)['stores'] ?? [];
 
         $openDays = collect($warehouses)->keys()
             ->flatMap(fn ($id) => array_keys(array_filter($totals[$id] ?? [], fn ($amount) => $amount > 0)))
@@ -106,10 +119,18 @@ class SalesBudgetTemplateService
             }
 
             $weightSum = array_sum(array_column($days, 'weight'));
+            // Presupuesto ya cargado: su total y lo que le toca a cada día salen escritos
+            $budgetDays = $loaded[$id]['days'] ?? [];
+            $budget = $budgetDays ? (int) array_sum(array_column($budgetDays, 'amount')) : null;
 
             foreach ($days as &$row) {
                 // Con historia el porcentaje se calcula en el Excel sobre la venta; sin ella va el promedio ya escrito
                 $row['percent'] = $hasHistory && $row['base_date'] ? null : ($weightSum > 0 ? $row['weight'] / $weightSum : 0);
+
+                if ($budget) {
+                    $row['percent'] = ($budgetDays[$row['date']]['amount'] ?? 0) / $budget;
+                }
+
                 unset($row['weight']);
             }
             unset($row);
@@ -118,6 +139,7 @@ class SalesBudgetTemplateService
                 'id' => $id,
                 'name' => $name,
                 'total' => round(array_sum($totals[$id] ?? [])),
+                'budget' => $budget ?: null,
                 'has_history' => $hasHistory,
                 'days' => array_values($days),
             ];

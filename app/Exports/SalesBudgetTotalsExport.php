@@ -49,7 +49,8 @@ class SalesBudgetTotalsExport implements FromArray, WithColumnWidths, WithEvents
                 $this->month,
                 SalesBudgetWarehousesExport::option($store),
                 $store['total'],
-                null,
+                // Si ya hay presupuesto cargado, sale escrito para cambiarlo solo si hace falta
+                $store['budget'] ?? null,
                 "=IF(OR(C{$r}<=0,D{$r}=\"\"),\"\",D{$r}/C{$r}-1)",
                 "=SUMIF({$days}\$A\$2:\$A\${$lastDay},B{$r},{$days}\$J\$2:\$J\${$lastDay})",
             ];

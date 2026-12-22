@@ -15,7 +15,7 @@ class SalesBudgetNotesExport implements FromArray, WithColumnWidths, WithEvents,
 {
     public const TITLE = 'observaciones';
 
-    public function __construct(private string $month, private string $baseMonth)
+    public function __construct(private string $month, private string $baseMonth, private bool $loaded = false)
     {
     }
 
@@ -39,7 +39,7 @@ class SalesBudgetNotesExport implements FromArray, WithColumnWidths, WithEvents,
         $before = substr($this->baseMonth, 0, 4);
         $year = substr($this->month, 0, 4);
 
-        return [
+        $rows = [
             ['presupuesto', 'mes', 'Mes del presupuesto. Ya viene listo, no cambiarlo.', 'No'],
             ['presupuesto', 'bodega', 'Tienda. Si una tienda no lleva presupuesto este mes, borrar la fila completa.', 'No'],
             ['presupuesto', "venta_{$this->baseMonth}", "Lo que vendió la tienda en ese mes del {$before}, con IVA y descontando devoluciones.", 'No'],
@@ -62,6 +62,16 @@ class SalesBudgetNotesExport implements FromArray, WithColumnWidths, WithEvents,
             ['4', '', 'Si la tienda no abre un día, escribir 0% en porcentaje_nuevo.', ''],
             ['5', '', 'No cambiar los nombres de las columnas ni de las hojas.', ''],
         ];
+
+        if ($this->loaded) {
+            // El mes ya tenía presupuesto: la plantilla sale con él
+            $rows[3][2] .= ' Si la tienda ya tenía presupuesto cargado, sale escrito: cambiarlo solo si hace falta.';
+            $rows[9] = ['dias', SalesBudgetDaysExport::LOADED, "El porcentaje que tiene hoy cada día en el presupuesto cargado. Si una tienda no tenía presupuesto, va lo que hizo ese día del {$before} (o el promedio de las demás si no tenía ventas).", 'No'];
+            $rows[12][2] = 'El porcentaje que le queda al día: el que se escribió o, si está vacío, el cargado ajustado para que el mes sume 100%.';
+            $rows[] = ['6', '', 'Esta plantilla trae el presupuesto que ya está cargado. Si se vuelve a cargar sin cambios, queda igual. A las tiendas que salen sin presupuesto_total hay que escribirles el total o borrar su fila.', ''];
+        }
+
+        return $rows;
     }
 
     public function registerEvents(): array

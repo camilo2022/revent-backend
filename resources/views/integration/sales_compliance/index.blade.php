@@ -7,7 +7,7 @@
 @endpush
 
 @section('content')
-<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
+<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-accumulated-url="{{ $accumulatedUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
 
     <div class="sc-head">
         <div>
@@ -37,11 +37,24 @@
             <input type="date" id="scDate" value="{{ $today }}" max="{{ $today }}" aria-label="Día">
             <button type="button" id="scNext" aria-label="Día siguiente">›</button>
         </div>
-        <div class="sc-compare" title="Por defecto es el mismo día de la semana pasada">
+        <div class="sc-compare" id="scCompareDay" title="Por defecto es el mismo día de la semana pasada">
             <label for="scCompare">Comparar con</label>
             <input type="date" id="scCompare" max="{{ $today }}" aria-label="Día contra el que se compara">
         </div>
+        <div class="sc-compare" id="scCompareMonth" title="Por defecto es el mismo mes del año pasado" hidden>
+            <label for="scBase">Proyectar con</label>
+            <select id="scBase" aria-label="Mes con el que se proyecta el cierre">
+                @foreach ($baseMonths as $month)
+                    <option value="{{ $month }}">{{ ucfirst(\Carbon\Carbon::createFromFormat('!Y-m', $month)->locale('es')->isoFormat('MMMM YYYY')) }}</option>
+                @endforeach
+            </select>
+        </div>
         <button type="button" class="sc-capture" id="scCapture" title="Arma una imagen con todas las tiendas, la descarga y la deja copiada">Crear imagen</button>
+    </div>
+
+    <div class="sc-views" role="tablist" aria-label="Qué ver">
+        <button type="button" role="tab" id="scTabDay" aria-selected="true" aria-controls="scBody">Cumplimiento del día</button>
+        <button type="button" role="tab" id="scTabMonth" aria-selected="false" aria-controls="scMonth">Acumulado del mes</button>
     </div>
 
     <div class="sc-message" id="scMessage" role="status"></div>
@@ -74,6 +87,37 @@
                     <thead id="scHead"></thead>
                     <tbody id="scRows"></tbody>
                     <tfoot id="scFoot"></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="scMonth" hidden>
+        <div class="sc-kpis">
+            <div class="sc-card sc-hero">
+                <div class="sc-label">Cumplimiento acumulado</div>
+                <div class="sc-hero-value"><span id="mPercent"></span></div>
+                <div class="sc-meter"><span id="mMeter"></span></div>
+                <div class="sc-foot" id="mExpected"></div>
+            </div>
+            <div class="sc-card"><div class="sc-label">Venta acumulada</div><div class="sc-value" id="mTotal"></div><div class="sc-foot" id="mBudget"></div></div>
+            <div class="sc-card"><div class="sc-label" id="mBaseLabel"></div><div class="sc-value" id="mLastYear"></div><div class="sc-foot" id="mGrowth"></div></div>
+            <div class="sc-card"><div class="sc-label">Proyección del mes</div><div class="sc-value" id="mProjection"></div><div class="sc-foot" id="mProjectionFoot"></div></div>
+        </div>
+
+        <div class="sc-card sc-guide">
+            <div>
+                <h2>Cómo se calcula</h2>
+                <p id="mHow"></p>
+            </div>
+        </div>
+
+        <div class="sc-card sc-table-card">
+            <div class="sc-scroll">
+                <table class="sc-mtable">
+                    <thead id="mHead"></thead>
+                    <tbody id="mRows"></tbody>
+                    <tfoot id="mFoot"></tfoot>
                 </table>
             </div>
         </div>

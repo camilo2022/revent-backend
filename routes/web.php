@@ -43,6 +43,7 @@ Route::post('/siigo/export_inventory_download', [InventorySiigoController::class
 
 Route::get('/siigo/export_invoice', [InvoiceSiigoController::class, 'export_invoice'])->name('siigo.export_invoice');
 Route::post('/siigo/export_invoice_download', [InvoiceSiigoController::class, 'export_invoice_download'])->name('siigo.export_invoice_download');
+Route::get('/siigo/export_invoice/cache_status', [InvoiceSiigoController::class, 'export_invoice_cache_status'])->middleware('throttle:30,1')->name('siigo.export_invoice_cache_status');
 
 Route::get('/siigo/export_invoice_360', [Invoice360SiigoController::class, 'export_invoice_360'])->name('siigo.export_invoice_360');
 Route::post('/siigo/export_invoice_360_download', [Invoice360SiigoController::class, 'export_invoice_360_download'])->name('siigo.export_invoice_360_download');
@@ -114,7 +115,8 @@ Route::post('/siigo/customer_sales/search', [CustomerSalesSiigoController::class
 Route::get('/siigo/sales_compliance/access', [SalesComplianceSiigoController::class, 'sales_compliance_access'])->name('siigo.sales_compliance_access');
 Route::post('/siigo/sales_compliance/access', [SalesComplianceSiigoController::class, 'sales_compliance_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_compliance_send_access_link');
 Route::get('/siigo/sales_compliance', [SalesComplianceSiigoController::class, 'sales_compliance'])->middleware('signed')->name('siigo.sales_compliance');
-Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores')->name('siigo.sales_compliance_data');
+Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores,compare')->name('siigo.sales_compliance_data');
+Route::get('/siigo/sales_compliance/accumulated', [SalesComplianceSiigoController::class, 'sales_compliance_accumulated'])->middleware('signed:date,stores,base')->name('siigo.sales_compliance_accumulated');
 
 // Comparativo de ventas por tienda (mes al corte frente al mes anterior y al año pasado): solo con enlace firmado de 24 horas
 Route::get('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_access'])->name('siigo.sales_comparison_access');

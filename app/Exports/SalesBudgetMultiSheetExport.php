@@ -10,7 +10,8 @@ class SalesBudgetMultiSheetExport implements WithMultipleSheets
 {
     use Exportable;
 
-    public function __construct(private string $month, private string $baseMonth, private array $stores)
+    /** @param bool $loaded el mes ya tiene presupuesto cargado: la plantilla sale con él */
+    public function __construct(private string $month, private string $baseMonth, private array $stores, private bool $loaded = false)
     {
     }
 
@@ -18,9 +19,9 @@ class SalesBudgetMultiSheetExport implements WithMultipleSheets
     {
         return [
             new SalesBudgetTotalsExport($this->month, $this->baseMonth, $this->stores),
-            new SalesBudgetDaysExport($this->month, $this->baseMonth, $this->stores),
+            new SalesBudgetDaysExport($this->month, $this->baseMonth, $this->stores, $this->loaded),
             new SalesBudgetWarehousesExport($this->stores),
-            new SalesBudgetNotesExport($this->month, $this->baseMonth),
+            new SalesBudgetNotesExport($this->month, $this->baseMonth, $this->loaded),
         ];
     }
 }

@@ -134,7 +134,10 @@ class SalesBudgetImportService
         $headings = array_flip(array_filter($sheet->rangeToArray('A1:' . $sheet->getHighestDataColumn() . '1', null, false, false, true)[1]));
         $columns = [];
 
-        foreach (['date' => "fecha_{$year}", 'sales' => "venta_{$before}", 'weight' => "porcentaje_{$before}", 'new' => 'porcentaje_nuevo', 'final' => 'porcentaje_final'] as $key => $heading) {
+        // La plantilla de un mes que ya tenía presupuesto trae el porcentaje cargado en lugar del del año anterior
+        $weight = isset($headings[SalesBudgetDaysExport::LOADED]) ? SalesBudgetDaysExport::LOADED : "porcentaje_{$before}";
+
+        foreach (['date' => "fecha_{$year}", 'sales' => "venta_{$before}", 'weight' => $weight, 'new' => 'porcentaje_nuevo', 'final' => 'porcentaje_final'] as $key => $heading) {
             if (!isset($headings[$heading])) {
                 return [[], ["Hoja dias: falta la columna \"{$heading}\". Usa la plantilla de {$month} que se descarga aquí."]];
             }

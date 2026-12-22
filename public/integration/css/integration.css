@@ -489,3 +489,7 @@ body {
     word-break: break-all;
 }
 
+
+/* Facturación: usar lo guardado o volver a consultar en Siigo */
+.invoice-cache-refresh { display: flex; gap: .6rem; align-items: flex-start; margin-top: .75rem; font-size: .88rem; color: #374151; cursor: pointer; }
+.invoice-cache-refresh input { margin-top: .2rem; width: 16px; height: 16px; flex: 0 0 auto; }

@@ -1,4 +1,4 @@
-/* Tablero de cumplimiento de ventas: pide los datos del día y los pinta. Si es hoy, se refresca solo. */
+/* Tablero de cumplimiento de ventas: el del día y el acumulado del mes. Pide los datos y los pinta; si es hoy, se refresca solo. */
 (() => {
     const root = document.getElementById('sc');
     const $ = (id) => document.getElementById(id);
@@ -6,6 +6,16 @@
     const compare = $('scCompare');
     let today = root.dataset.today;
     let comparedFor = null;
+    const base = $('scBase');
+    let baseFor = null;
+
+    // Pestaña que se ve: el día o el acumulado del mes; se recuerda en este navegador
+    const VIEW = 'sales-compliance-view';
+    let view = 'day';
+    try { view = localStorage.getItem(VIEW) === 'month' ? 'month' : 'day'; } catch (e) { /* navegación privada */ }
+    // Por defecto el acumulado se proyecta con el mismo mes del año pasado
+    const lastYearMonth = (value) => `${Number(value.slice(0, 4)) - 1}${value.slice(4, 7)}`;
+    const monthName = (value) => new Date(value + '-15T12:00:00').toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
 
     // Por defecto se compara con el mismo día de la semana pasada; la persona puede elegir otro
     const weekAgo = (value) => {
@@ -31,9 +41,10 @@
     let order = 'fixed';
     try { order = localStorage.getItem(ORDER) || 'fixed'; } catch (e) { /* navegación privada */ }
     // Por porcentaje: primero las que tienen presupuesto y venta, luego las sin presupuesto y de últimas las que no han vendido
-    const group = (store) => (store.invoices === 0 && !store.total ? 2 : store.budget === null ? 1 : 0);
+    const sold = (store) => store.total ?? store.sales ?? 0;
+    const group = (store) => (store.invoices === 0 && !sold(store) ? 2 : store.budget === null ? 1 : 0);
     const sorted = (stores) => (order === 'percent'
-        ? [...stores].sort((a, b) => group(a) - group(b) || (b.percent ?? 0) - (a.percent ?? 0) || (b.total || 0) - (a.total || 0))
+        ? [...stores].sort((a, b) => group(a) - group(b) || (b.percent ?? 0) - (a.percent ?? 0) || sold(b) - sold(a))
         : stores);
 
     const full = (n) => (n < 0 ? '-$' : '$') + Math.abs(Math.round(n)).toLocaleString('es-CO');
@@ -177,6 +188,18 @@
         if (open && matchMedia('(hover: hover)').matches) $('scFilterSearch').focus(); // en celular abriría el teclado
     }
 
+    // Cambia de pestaña: muestra lo que ya tenía y vuelve a pedir los datos
+    function switchView(next) {
+        if (next === view) return;
+        view = next;
+        try { localStorage.setItem(VIEW, view); } catch (e) { /* navegación privada */ }
+        // Lo último de esa pestaña, con su propio título, mientras llega lo nuevo
+        rerender();
+        showView();
+        load();
+    }
+    const rerender = () => { if (view === 'day' && last) render(last); if (view === 'month' && lastMonth) renderMonth(lastMonth); };
+
     let last = null;
     function render(data) {
         last = data;
@@ -244,6 +267,87 @@
         $('scUpdated').textContent = data.is_today ? `Ventas hasta las ${updated}` : '';
     }
 
+    // Acumulado del mes: lo vendido del 1 a hoy frente al presupuesto de esos días, y la proyección del cierre
+    let lastMonth = null;
+    function renderMonth(data) {
+        lastMonth = data;
+        root.classList.toggle('sc-short', unit !== 'full');
+        $('scMonth').classList.remove('loading');
+        options = data.options;
+        paintFilter();
+        const { total } = data;
+        const b = data.base;
+        const baseText = b.is_last_year ? 'el año pasado' : monthName(b.month);
+        const until = data.is_today ? `hoy a las ${data.clock}` : `el ${data.day}`;
+        const signed = (n) => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`;
+        const tone = (n) => (n === null ? '' : n >= 0 ? 'up' : 'down');
+
+        $('scSubtitle').textContent = `${capital(monthName(data.month))}, del 1 al ${data.day}${data.is_today ? ' hasta las ' + data.clock : ''}. Ventas con IVA, menos notas crédito.`;
+        $('mPercent').textContent = total.percent === null ? '—' : pct(total.percent);
+        $('mMeter').className = total.percent === null ? '' : total.percent >= 100 ? 'l2' : 'l5';
+        $('mMeter').style.width = Math.min(100, Math.max(0, total.percent || 0)) + '%';
+        $('mExpected').textContent = data.has_budget
+            ? `Del presupuesto acumulado a ${until}.` + (total.percent_month === null ? '' : ` Del mes completo lleva ${pct(total.percent_month)} de ${money(total.budget_month)}`)
+            : 'No hay presupuesto cargado para este mes';
+        $('mTotal').textContent = money(total.sales);
+        $('mTotal').title = full(total.sales);
+        $('mBudget').textContent = data.has_budget ? `Presupuesto a la fecha ${money(total.budget)}` : '';
+        if (total.difference !== null) $('mBudget').append(el('span', 'sc-diff ' + tone(total.difference), `Balance ${signed(total.difference)}`));
+        $('mBaseLabel').textContent = `${capital(monthName(b.month))} al ${b.last_day}` + (data.is_today ? ' a esta hora' : '');
+        $('mLastYear').textContent = total.last_year === null ? '—' : money(total.last_year);
+        $('mGrowth').textContent = total.growth === null ? (b.available ? '' : 'Ese mes no está sincronizado') : '';
+        if (total.growth !== null) $('mGrowth').append(el('strong', 'sc-week ' + tone(total.growth), `${total.growth >= 0 ? '▲' : '▼'} ${pct(Math.abs(total.growth))}`), ` ${total.growth >= 0 ? 'más' : 'menos'} que ${baseText}`);
+        $('mProjection').textContent = total.projection === null ? '—' : money(total.projection);
+        $('mProjection').title = total.projection === null ? '' : full(total.projection);
+        $('mProjection').className = 'sc-value ' + (total.projection_percent === null ? '' : total.projection_percent >= 100 ? 'up' : 'down');
+        $('mProjectionFoot').textContent = total.projection_percent === null ? (b.available ? 'Sin presupuesto o sin venta para proyectar' : 'Sin mes para comparar') : `${pct(total.projection_percent)} del presupuesto del mes`;
+        $('mHow').textContent = `El presupuesto a la fecha suma los días del 1 al ${data.day}` + (data.is_today ? `; el de hoy, solo lo que toca a esta hora (${pct(data.today_share)} del día).` : '.')
+            + ` La proyección no usa promedios: a esta misma fecha${data.is_today && b.until_clock ? ' y hora' : ''}, ${baseText} llevaba ${data.combined_share === null ? '—' : pct(data.combined_share)} de lo que vendió en todo el mes; cada tienda se lleva al cierre con su propia proporción, y las que no vendían ese mes (o abrieron a mitad de mes), con la de todas.`;
+
+        const th = (text, sub, className = '') => { const cell = el('th', className, text); if (sub) cell.append(el('small', '', sub)); return cell; };
+        const head = el('tr');
+        head.append(th('#'), th('Tienda', '', 'name'), th('Venta acumulada', `1 al ${data.day}`), th('Presupuesto', 'a la fecha'), th('Balance', 'a la fecha'), th('% cumpl.', 'acumulado'),
+            th('Presupuesto', 'del mes', 'group'), th('% del mes'), th(capital(monthName(b.month)), `al ${b.last_day}`, 'group'), th('Crecimiento'), th(capital(monthName(b.month)), 'mes completo'),
+            th('Llevaba', 'de su venta del mes'), th('Proyección', 'al cierre', 'group'), th('% proyección', 'del presupuesto'));
+        head.children[0].style.textAlign = head.children[1].style.textAlign = 'left';
+        $('mHead').replaceChildren(head);
+
+        const cell = (value, format, className = '') => { const td = el('td', className, value === null || value === undefined ? '—' : format(value)); if (value !== null && value !== undefined && format === money) td.title = full(value); return td; };
+        const line = (store, position) => {
+            const tr = el('tr', store.invoices === 0 && !store.sales ? 'muted' : '');
+            const name = el('td', 'name', store.name);
+            const diff = cell(store.difference, signed, tone(store.difference));
+            const projection = cell(store.projection, money, 'split strong');
+            if (store.projection_basis === 'total') { projection.append(el('small', '', 'con la de todas')); projection.title = `Sin venta en ${monthName(b.month)}: se proyecta con la proporción de todas las tiendas`; }
+            const percent = cell(store.percent, pct, 'strong ' + tone(store.percent === null ? null : store.percent - 100));
+            const projectionPercent = cell(store.projection_percent, pct, 'strong ' + tone(store.projection_percent === null ? null : store.projection_percent - 100));
+            tr.append(el('td', '', position), name, cell(store.sales, money, 'strong'), cell(store.budget, money), diff, percent,
+                cell(store.budget_month, money, 'split'), cell(store.percent_month, pct), cell(store.last_year, money, 'split'), cell(store.growth, (n) => (n >= 0 ? '+' : '') + pct(n), tone(store.growth)),
+                cell(store.last_year_month, money), cell(store.share, pct), projection, projectionPercent);
+            return tr;
+        };
+        $('mRows').replaceChildren(...sorted(data.stores).map((store, i) => line(store, i + 1)));
+        $('mFoot').replaceChildren(line(total, ''));
+        $('scMonth').hidden = false;
+
+        const updated = data.updated_at ? new Date(data.updated_at.replace(' ', 'T')).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
+        if (!data.has_budget) message('Este mes no tiene presupuesto cargado: solo se muestran las ventas.', 'warn');
+        else if (!b.available) message(`${capital(monthName(b.month))} no está sincronizado: no hay proyección. Elige otro mes en "Proyectar con".`, 'warn');
+        else message('');
+        $('scUpdated').textContent = data.is_today ? `Ventas hasta las ${updated}` : '';
+    }
+
+    // Muestra una pestaña u otra; los controles del día solo sirven en la del día
+    function showView() {
+        const isDay = view === 'day';
+        $('scTabDay').setAttribute('aria-selected', isDay);
+        $('scTabMonth').setAttribute('aria-selected', !isDay);
+        $('scBody').hidden = !isDay || !last;
+        $('scMonth').hidden = isDay || !lastMonth;
+        $('scCompareDay').hidden = !isDay;
+        $('scCompareMonth').hidden = isDay;
+    }
+
     // Cuenta regresiva visible: la página se actualiza sola, no hay que recargarla
     // Se actualiza en minutos exactos (4:00, 4:05…). Los segundos que faltan los da el servidor; si falló, se calculan aquí.
     function schedule(seconds) {
@@ -272,21 +376,41 @@
             compare.value = weekAgo(date.value);
             comparedFor = date.value;
         }
+        // Solo se proyecta con meses anteriores al que se mira; al cambiar de mes vuelve a ser el mismo del año pasado
+        const viewed = date.value.slice(0, 7);
+        [...base.options].forEach((option) => { option.disabled = option.value >= viewed; });
+        if (baseFor !== viewed || !base.value || base.value >= viewed) {
+            const wanted = lastYearMonth(date.value);
+            if (![...base.options].some((option) => option.value === wanted)) {
+                // Sin sincronizar: igual se ofrece, y el tablero avisa que no hay con qué proyectar
+                const option = el('option', '', capital(monthName(wanted)));
+                option.value = wanted;
+                base.prepend(option);
+            }
+            base.value = wanted;
+            baseFor = viewed;
+        }
         $('scNextIn').textContent = silent ? 'Actualizando…' : '';
         // Mientras llega otro día, lo que se ve es del anterior: se atenúa
-        $('scBody').classList.toggle('loading', !silent);
+        const isDay = view === 'day';
+        $(isDay ? 'scBody' : 'scMonth').classList.toggle('loading', !silent);
         const id = ++current;
         $('scNext').disabled = date.value >= today;
         let nextIn = null;
-        if (!silent) message('Consultando las ventas en Siigo. La primera vez de cada día puede tardar cerca de un minuto…');
+        if (!silent) message(isDay ? 'Consultando las ventas en Siigo. La primera vez de cada día puede tardar cerca de un minuto…' : 'Sumando las ventas del mes. Los días que no estén guardados se consultan en Siigo y pueden tardar…');
 
         try {
-            const response = await fetch(root.dataset.url + '&date=' + encodeURIComponent(date.value) + (compare.value && compare.value !== date.value ? '&compare=' + encodeURIComponent(compare.value) : '') + (selected.size ? '&stores=' + [...selected].join(',') : ''), { headers: { Accept: 'application/json' } });
+            const stores = selected.size ? '&stores=' + [...selected].join(',') : '';
+            const url = isDay
+                ? root.dataset.url + '&date=' + encodeURIComponent(date.value) + (compare.value && compare.value !== date.value ? '&compare=' + encodeURIComponent(compare.value) : '') + stores
+                : root.dataset.accumulatedUrl + '&date=' + encodeURIComponent(date.value) + (base.value && base.value < viewed ? '&base=' + encodeURIComponent(base.value) : '') + stores;
+            const response = await fetch(url, { headers: { Accept: 'application/json' } });
             const data = await response.json();
             if (id !== current) return;
-            if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : data.message);
+            if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : (data.errors ? Object.values(data.errors)[0][0] : data.message));
             nextIn = data.next_in;
-            render(data);
+            isDay ? render(data) : renderMonth(data);
+            showView();
         } catch (e) {
             if (id !== current) return;
             message(e.message || 'No se pudo cargar el tablero.', 'error');
@@ -311,8 +435,9 @@
         const page = el('div', 'sc-shot' + (root.classList.contains('sc-short') ? ' sc-short' : ''));
         page.id = 'sc';
         const head = el('div', 'sc-shot-head');
-        head.append(el('h1', '', 'Cumplimiento de ventas'), el('p', '', $('scSubtitle').textContent));
-        page.append(head, root.querySelector('.sc-kpis').cloneNode(true), root.querySelector('.sc-table-card').cloneNode(true));
+        const panel = $(view === 'day' ? 'scBody' : 'scMonth');
+        head.append(el('h1', '', view === 'day' ? 'Cumplimiento de ventas' : 'Cumplimiento acumulado del mes'), el('p', '', $('scSubtitle').textContent));
+        page.append(head, panel.querySelector('.sc-kpis').cloneNode(true), panel.querySelector('.sc-table-card').cloneNode(true));
 
         const frame = el('iframe');
         frame.style.cssText = `position:fixed;left:-9999px;top:0;width:${CAPTURE_WIDTH}px;height:900px;border:0`;
@@ -324,7 +449,7 @@
             doc.head.append(style);
             doc.body.style.margin = 0;
             doc.body.append(doc.adoptNode(page));
-            const missing = page.querySelector('.sc-table').offsetWidth - page.querySelector('.sc-scroll').clientWidth;
+            const missing = page.querySelector('.sc-table, .sc-mtable').offsetWidth - page.querySelector('.sc-scroll').clientWidth;
             const width = CAPTURE_WIDTH + (missing > 0 ? missing + 24 : 0);
             frame.style.width = width + 'px';
             const height = Math.ceil(page.getBoundingClientRect().height);
@@ -348,7 +473,8 @@
 
     $('scCapture').addEventListener('click', async () => {
         const button = $('scCapture');
-        if (!last || button.disabled) return;
+        const shown = view === 'day' ? last : lastMonth;
+        if (!shown || button.disabled) return;
         button.disabled = true;
         button.textContent = 'Creando…';
         let done = 'Imagen lista';
@@ -356,7 +482,7 @@
             const blob = await capture();
             const link = el('a');
             link.href = URL.createObjectURL(blob);
-            link.download = `cumplimiento_ventas_${last.date}${last.is_today ? '_' + last.clock.replace(':', '') : ''}.png`;
+            link.download = `cumplimiento_${view === 'day' ? 'ventas' : 'acumulado'}_${shown.date}${shown.is_today ? '_' + shown.clock.replace(':', '') : ''}.png`;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
             // También queda copiada, para pegarla directo en el chat (si el navegador lo permite)
@@ -372,7 +498,7 @@
         input.addEventListener('change', () => {
             unit = input.value;
             try { localStorage.setItem(UNIT, unit); } catch (e) { /* navegación privada */ }
-            if (last) render(last);
+            rerender();
         });
     });
     $('scOrder').querySelectorAll('input').forEach((input) => {
@@ -380,9 +506,12 @@
         input.addEventListener('change', () => {
             order = input.value;
             try { localStorage.setItem(ORDER, order); } catch (e) { /* navegación privada */ }
-            if (last) render(last);
+            rerender();
         });
     });
+    $('scTabDay').addEventListener('click', () => switchView('day'));
+    $('scTabMonth').addEventListener('click', () => switchView('month'));
+    base.addEventListener('change', () => view === 'month' && load());
     $('scFilterButton').addEventListener('click', () => togglePanel($('scFilterPanel').hidden));
     $('scFilterSearch').addEventListener('input', paintFilter);
     $('scFilterClear').addEventListener('click', () => { selected.clear(); $('scFilterSearch').value = ''; applyFilter(); togglePanel(false); });
@@ -392,5 +521,6 @@
     compare.addEventListener('change', () => load());
     $('scPrev').addEventListener('click', () => move(-1));
     $('scNext').addEventListener('click', () => move(1));
+    showView();
     load();
 })();

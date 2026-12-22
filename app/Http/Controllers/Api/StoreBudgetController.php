@@ -14,6 +14,7 @@ use App\Http\Resources\StoreBudget\StoreBudgetResource;
 use App\Http\Resources\StoreBudget\StoreBudgetStatusResource;
 use App\Jobs\SendSalesBudgetTemplateSiigoJob;
 use App\Models\StoreBudget;
+use App\Services\SalesBudget\SalesBudgetDatabase;
 use App\Services\SalesBudget\SalesBudgetTemplateService;
 use App\Services\Siigo\SiigoSalesCacheService;
 use App\Traits\ApiFailure;
@@ -92,7 +93,8 @@ class StoreBudgetController extends Controller
                 throw new \DomainException("Las ventas de {$base} no están sincronizadas. Pide la plantilla por correo.");
             }
 
-            $file = $template->file($period, $request->warehouse()) ?? throw new \DomainException('La bodega de la tienda no está habilitada para presupuesto.');
+            // Si la tienda ya tiene presupuesto en la API, la plantilla sale con él
+            $file = $template->withBudgets(app(SalesBudgetDatabase::class))->file($period, $request->warehouse()) ?? throw new \DomainException('La bodega de la tienda no está habilitada para presupuesto.');
 
             return response()->streamDownload(fn () => print($file['content']), $file['name'], [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -113,7 +115,7 @@ class StoreBudgetController extends Controller
                 throw new \DomainException("El mes {$base} todavía no ha terminado: sus ventas no están completas.");
             }
 
-            SendSalesBudgetTemplateSiigoJob::request($period, $request->warehouse(), $request->input('email'));
+            SendSalesBudgetTemplateSiigoJob::request($period, $request->warehouse(), $request->input('email'), true);
 
             return $this->successResponse(
                 new StoreBudgetStatusResource($this->periodStatus($sales, $store_id, $period)),
