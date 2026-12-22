@@ -20,6 +20,7 @@ class InvoiceDocumentsCacheTest extends TestCase
         $this->travelTo('2026-12-21 10:00:00');
 
         $this->mock(SiigoClient::class, function ($mock) {
+            $mock->shouldReceive('token')->andReturn('token');
             $mock->shouldReceive('paginate')->andReturnUsing(function ($endpoint, $query) {
                 $this->asked[] = [$endpoint, $query['created_start']];
                 $date = $query['created_start'];
@@ -161,5 +162,13 @@ class InvoiceDocumentsCacheTest extends TestCase
         $this->travelTo('2027-01-01 06:15:00');
         $this->artisan('siigo:export-invoice-scheduled');
         \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\ExportInvoiceSiigoJob::class, fn ($job) => $job->filters['refresh'] === true && $job->filters['created_start'] === '2026-12-01 00:00:00');
+    }
+
+    public function test_el_comando_guarda_el_mes_para_el_reporte(): void
+    {
+        $this->artisan('siigo:cache-invoices', ['month' => '2026-11'])->assertSuccessful();
+
+        $status = app(SiigoInvoiceDocumentsCache::class)->status('2026-11-01 00:00:00', '2026-11-30 23:59:59');
+        $this->assertSame(30, $status['cached']);
     }
 }
