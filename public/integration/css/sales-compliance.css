@@ -285,3 +285,16 @@
 .sc-cuts-table td.pending { color: #9ca3af; background: #f6f7f8; }
 .sc-cuts-table th.pending { color: #9ca3af; }
 .sc-cuts-table td.split strong { display: block; }
+
+/* Top 10 de asesoras de los cortes 360 */
+.sc-top { margin-bottom: 1rem; }
+.sc-top-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .75rem; margin-bottom: .5rem; }
+.sc-top-head h2 { font-size: .95rem; font-weight: 700; margin: 0; }
+.sc-top-head p { font-size: .8rem; color: #6b7280; margin: .2rem 0 0; }
+.sc-tabs-inline { display: flex; flex-wrap: wrap; gap: 4px; }
+.sc-tabs-inline button { height: 36px; padding: 0 .8rem; border: 1px solid #d1d5db; border-radius: 9px; background: #fff; color: #374151; font: inherit; font-size: .84rem; cursor: pointer; }
+.sc-tabs-inline button[aria-selected=true] { background: #111827; border-color: #111827; color: #fff; font-weight: 600; }
+.sc-top-table td.sc-pos { font-weight: 700; color: #374151; text-align: center; }
+.sc-top-table td.sc-pos.p1 { color: #a16207; } .sc-top-table td.sc-pos.p2 { color: #4b5563; } .sc-top-table td.sc-pos.p3 { color: #9a3412; }
+.sc-top-table tr.muted td { color: #9ca3af; }
+.sc-top-table th:first-child, .sc-top-table td:first-child { text-align: center; }

@@ -52,7 +52,7 @@ class SalesComplianceTest extends TestCase
         ]));
     }
 
-    /** Documentos de Siigo por fecha: [fecha => [[hora, total, bodegas, centro de costo, es nota crédito, pares por bodega]]]. */
+    /** Documentos de Siigo por fecha: [fecha => [[hora, total, bodegas, centro de costo, es nota crédito, pares por bodega, vendedor]]]. */
     private function siigo(array $days): void
     {
         $this->mock(SiigoClient::class, function ($mock) use ($days) {
@@ -65,6 +65,7 @@ class SalesComplianceTest extends TestCase
                     ->map(fn ($d) => [
                         'total' => $d[1],
                         'cost_center' => $d[3] ?? 197,
+                        'seller' => $d[6] ?? null,
                         'metadata' => ['created' => "{$query['created_start']}T{$d[0]}.12"],
                         'items' => array_map(fn ($id) => ['code' => 'A1', 'warehouse' => ['id' => $id], 'total' => $d[1], 'quantity' => $d[5] ?? 1], $d[2]),
                     ])->values()->all();
@@ -536,6 +537,42 @@ class SalesComplianceTest extends TestCase
         // La misma regla del reporte 360
         $this->assertSame(0.0, SiigoSalesCacheService::score360(2, 900000));
         $this->assertSame(6.0, SiigoSalesCacheService::score360(40, 5000000));
+    }
+
+    public function test_el_top_10_de_asesoras_ordena_por_suma_360_y_marca_empates(): void
+    {
+        $this->travelTo('2026-12-12 09:00:00');
+        $this->mock(SiigoClient::class, function ($mock) {
+            $days = [
+                '2026-12-02' => [['10:00:00', 650000, [3], 197, false, 6, 11], ['11:00:00', 250000, [3], 197, false, 3, 12], ['12:00:00', 250000, [24], 491, false, 3, 13]],
+                '2026-12-11' => [['10:00:00', 250000, [3], 197, false, 3, 12]],
+            ];
+            $mock->shouldReceive('token')->andReturn('token');
+            $mock->shouldReceive('paginate')->andReturnUsing(function ($endpoint, $query) use ($days) {
+                if (str_contains($endpoint, 'users')) {
+                    return [['id' => 11, 'first_name' => 'ANA', 'last_name' => 'RUIZ'], ['id' => 12, 'first_name' => 'luz', 'last_name' => 'díaz'], ['id' => 13, 'first_name' => 'Eva', 'last_name' => 'Paz']];
+                }
+
+                return collect($days[$query['created_start']] ?? [])->filter(fn ($d) => !str_contains($endpoint, 'credit'))->map(fn ($d) => [
+                    'total' => $d[1], 'cost_center' => $d[3], 'seller' => $d[6],
+                    'metadata' => ['created' => "{$query['created_start']}T{$d[0]}.12"],
+                    'items' => array_map(fn ($id) => ['code' => 'A1', 'warehouse' => ['id' => $id], 'total' => $d[1], 'quantity' => $d[5]], $d[2]),
+                ])->values()->all();
+            });
+        });
+
+        $data = app(\App\Services\SalesBudget\SalesCutsService::class)->month('2026-12-12');
+        $first = $data['rankings'][0];
+
+        // Corte 1: Ana 2,5; Luz y Eva 1 (empatadas)
+        $this->assertSame(['Ana Ruiz', 'Eva Paz', 'Luz Díaz'], array_column($first, 'name'));
+        $this->assertSame([170000, 130000, 110000], array_column($first, 'prize'));
+        $this->assertSame([false, true, true], array_column($first, 'tie'));
+        $this->assertSame('3 - ALEGRA', $first[0]['store']);
+        // Corte 2 solo Luz; en el mes, Luz suma 2 y queda segunda
+        $this->assertSame(['Luz Díaz'], array_column($data['rankings'][1], 'name'));
+        $this->assertSame(['Ana Ruiz', 'Luz Díaz', 'Eva Paz'], array_column($data['rankings']['month'], 'name'));
+        $this->assertTrue($data['sellers_complete']);
     }
 
     // ------------------------------------------------------------------ Acceso

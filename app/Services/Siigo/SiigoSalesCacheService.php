@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Cache;
  *
  * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0), centro de costo,
  * fecha del documento (Y-m-d, o null si es la misma del día en que se creó), productos de la factura (0 en notas crédito),
- * valor 360 de la factura (0 si no califica; ver score360())].
+ * valor 360 de la factura (0 si no califica; ver score360()), id del vendedor en Siigo (0 si no tiene)].
  * Los movimientos se guardan por día de creación; el comparativo los vuelve a agrupar por fecha del documento, como el reporte
  * de Siigo. Los guardados antes de 2026-12-16 no traen el centro de costo, ni los de antes de 2026-12-22 la fecha del
  * documento ni los productos.
@@ -270,6 +270,8 @@ class SiigoSalesCacheService
             'document_date' => substr((string) ($document['date'] ?? ''), 0, 10),
             // Pares de la factura, sin bolsas ni otros códigos que no son producto
             'units' => $creditNote ? 0 : (int) round($products->sum(fn ($item) => (float) ($item['quantity'] ?? 0))),
+            // Asesora que hizo la venta (usuario vendedor de Siigo): para el Top 10 de los cortes 360
+            'seller' => (int) ($document['seller'] ?? 0),
             'score360' => $creditNote ? 0.0 : self::score360((int) round($products->sum(fn ($item) => (float) ($item['quantity'] ?? 0))), (float) $products->sum(fn ($item) => (float) ($item['total'] ?? 0))),
             'warehouses' => collect($document['items'] ?? [])->pluck('warehouse.id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all(),
         ];
@@ -322,6 +324,7 @@ class SiigoSalesCacheService
                 !empty($document['document_date']) && $document['document_date'] !== $date ? $document['document_date'] : null,
                 $document['units'] ?? 0,
                 $document['score360'] ?? 0.0,
+                $document['seller'] ?? 0,
             ])
             ->sortBy(0)
             ->values()

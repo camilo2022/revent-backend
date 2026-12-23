@@ -136,6 +136,23 @@
             <div class="sc-card"><div class="sc-label">Facturas del mes</div><div class="sc-value" id="cInvoices"></div><div class="sc-foot" id="cInvoicesFoot"></div></div>
         </div>
 
+        <div class="sc-card sc-table-card sc-top">
+            <div class="sc-top-head">
+                <div>
+                    <h2>Top 10 asesoras</h2>
+                    <p id="tSubtitle">Las 10 asesoras con más ventas 360 del corte ganan su premio.</p>
+                </div>
+                <div class="sc-tabs-inline" id="tTabs" role="tablist" aria-label="Corte del Top 10"></div>
+            </div>
+            <div class="sc-message" id="tMessage" role="status"></div>
+            <div class="sc-scroll">
+                <table class="sc-mtable sc-top-table">
+                    <thead><tr><th>Puesto</th><th class="name">Asesora</th><th>Tienda</th><th>360<small>suma</small></th><th>Facturas 360<small>de sus facturas</small></th><th>Premio</th><th>Venta del mes<small>para desempatar</small></th></tr></thead>
+                    <tbody id="tRows"></tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="sc-card sc-guide">
             <div>
                 <h2>Cómo se cuenta</h2>

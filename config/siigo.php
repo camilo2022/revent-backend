@@ -261,6 +261,9 @@ return [
         'budget_store' => 'database',
         'refresh_minutes' => 5,
 
+        // Premios del Top 10 de asesoras en cada corte 360, del 1.er al 10.º puesto
+        'prizes_360' => [170000, 130000, 110000, 90000, 75000, 70000, 65000, 60000, 55000, 50000],
+
         'excluded_warehouses' => [
             2,     // PRINCIPAL
             4,     // PUNTO DE VENTA

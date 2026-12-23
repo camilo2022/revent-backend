@@ -413,9 +413,54 @@
         $('cFoot').replaceChildren(line(total, ''));
         $('scCuts').hidden = false;
 
+        renderTop(data);
+
         const updated = data.updated_at ? new Date(data.updated_at.replace(' ', 'T')).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
         message(data.complete ? '' : 'Algunos días de este mes se guardaron antes de que se calculara el 360: esos días no cuentan todavía.', data.complete ? '' : 'warn');
         $('scUpdated').textContent = data.is_current && updated ? `Ventas hasta las ${updated}` : '';
+    }
+
+    // Top 10 de asesoras del corte elegido (por defecto el que va corriendo, o el último cerrado); también el mes completo
+    let topKey = null;
+    function renderTop(data) {
+        const { cuts } = data;
+        const running = cuts.findIndex((c) => c.state === 'en curso');
+        const closed = cuts.map((c, i) => (c.state === 'cerrado' ? i : -1)).filter((i) => i >= 0);
+        const keys = [...cuts.map((c, i) => String(i)).filter((i) => cuts[i].state !== 'pendiente'), 'month'];
+        if (!keys.includes(topKey)) topKey = String(running >= 0 ? running : closed.length ? closed[closed.length - 1] : 'month');
+        const day = (value) => Number(value.slice(8, 10));
+        const label = (key) => (key === 'month' ? 'Mes completo' : `Corte ${cuts[key].number}`);
+
+        $('tTabs').replaceChildren(...keys.map((key) => {
+            const tab = el('button', '', label(key));
+            tab.type = 'button';
+            tab.setAttribute('role', 'tab');
+            tab.setAttribute('aria-selected', key === topKey);
+            tab.addEventListener('click', () => { topKey = key; renderTop(data); });
+            return tab;
+        }));
+        $('tSubtitle').textContent = topKey === 'month'
+            ? 'Suma 360 de todo el mes, de cada asesora.'
+            : `Corte ${cuts[topKey].number}: del ${day(cuts[topKey].from)} al ${day(cuts[topKey].to)}${cuts[topKey].state === 'en curso' ? ' (en curso)' : ''}. Las 10 primeras ganan su premio.`;
+
+        const list = data.rankings?.[topKey] ?? [];
+        const ties = list.slice(0, 10).some((r) => r.tie);
+        const tMessage = $('tMessage');
+        if (!data.sellers_complete) { tMessage.textContent = 'Algunos días de este mes se guardaron antes de que se registrara la asesora de cada factura: el Top 10 aparece cuando terminen de actualizarse.'; tMessage.className = 'sc-message warn'; }
+        else if (ties) { tMessage.textContent = 'Hay empates en el Top 10 (misma suma 360). El desempate es por el % de cumplimiento del presupuesto individual; mientras no esté cargado, se muestra la venta del mes de cada una.'; tMessage.className = 'sc-message warn'; }
+        else { tMessage.textContent = ''; tMessage.className = 'sc-message'; }
+
+        const score = (n) => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+        $('tRows').replaceChildren(...(list.length ? list.slice(0, 15).map((r) => {
+            const tr = el('tr', r.position <= 10 ? 'top' : 'muted');
+            const position = el('td', 'sc-pos', String(r.position));
+            if (r.position <= 3) position.classList.add('p' + r.position);
+            const name = el('td', 'name', r.name);
+            if (r.tie) name.append(el('i', 'sc-live sc-soon', 'Empate'));
+            tr.append(position, name, el('td', '', r.store ?? '—'), el('td', 'strong', score(r.score)),
+                el('td', '', `${r.count360} de ${r.invoices}`), el('td', 'strong', r.prize ? money(r.prize) : '—'), el('td', '', money(r.month_sales)));
+            return tr;
+        }) : [(() => { const tr = el('tr'); const td = el('td', 'muted', 'Todavía no hay ventas 360 en este corte.'); td.colSpan = 7; tr.append(td); return tr; })()]));
     }
 
     // Muestra una pestaña u otra; los controles del día solo sirven en la del día
