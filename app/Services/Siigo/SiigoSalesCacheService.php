@@ -29,6 +29,9 @@ class SiigoSalesCacheService
     /** Los días sueltos deben durar hasta que se cierre su mes. */
     private const DAY_TTL_DAYS = 70;
 
+    /** Si hoy Siigo no trae ninguna venta, se vuelve a consultar pasado este tiempo en vez de esperar al siguiente corte de actualización. */
+    private const EMPTY_RECHECK_SECONDS = 60;
+
     public function __construct(private SiigoClient $client)
     {
     }
@@ -228,7 +231,14 @@ class SiigoSalesCacheService
             return $data;
         }
 
-        return Carbon::parse($data['updated_at'])->gte($this->refreshSlot()) ? $data : null;
+        $updatedAt = Carbon::parse($data['updated_at']);
+
+        // Hoy sin ventas: puede ser que Siigo todavía no las muestre; se revisa de nuevo cada minuto, no cada cinco
+        if (!$data['movements'] && $updatedAt->lte(now()->subSeconds(self::EMPTY_RECHECK_SECONDS))) {
+            return null;
+        }
+
+        return $updatedAt->gte($this->refreshSlot()) ? $data : null;
     }
 
     /* ----------------------------------------------------------------- Consulta a Siigo */
