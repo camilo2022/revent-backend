@@ -10,6 +10,7 @@ use App\Services\SalesBudget\SalesAccumulatedService;
 use App\Services\SalesBudget\SalesBudgetDatabase;
 use App\Services\SalesBudget\SalesBudgetStore;
 use App\Services\SalesBudget\SalesComplianceService;
+use App\Services\SalesBudget\SalesCutsService;
 use App\Services\Siigo\SiigoCatalogService;
 use App\Services\Siigo\SiigoClient;
 use App\Services\Siigo\SiigoSalesCacheService;
@@ -125,9 +126,10 @@ class StoreBudgetTest extends TestCase
         $this->getJson("/api/stores/budgets/all/{$id}")->assertStatus(401);
         $this->getJson('/api/sales_compliance/all?date=2026-12-10')->assertStatus(401);
         $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10')->assertStatus(401);
+        $this->getJson('/api/sales_compliance/cuts?date=2026-12-10')->assertStatus(401);
 
         $this->acting('alegra', []);
-        foreach (["stores/budgets/all/{$id}", 'stores/budgets/find/1', "stores/budgets/status/{$id}", "stores/budgets/template/{$id}", 'sales_compliance/all', 'sales_compliance/accumulated?date=2026-12-10'] as $url) {
+        foreach (["stores/budgets/all/{$id}", 'stores/budgets/find/1', "stores/budgets/status/{$id}", "stores/budgets/template/{$id}", 'sales_compliance/all', 'sales_compliance/accumulated?date=2026-12-10', 'sales_compliance/cuts?date=2026-12-10'] as $url) {
             $this->getJson("/api/{$url}")->assertStatus(403);
         }
         $this->postJson("/api/stores/budgets/store/{$id}")->assertStatus(403);
@@ -282,5 +284,30 @@ class StoreBudgetTest extends TestCase
         $this->getJson('/api/sales_compliance/accumulated?date=2026-12-12')->assertStatus(422)->assertJsonValidationErrors('date');
         $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10&base=2026-12')->assertStatus(422)->assertJsonValidationErrors('base');
         $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10&base=2026-11')->assertOk()->assertJsonPath('data.accumulated.base.month', '2026-11');
+    }
+
+    public function test_los_cortes_360_dan_lo_mismo_que_la_web(): void
+    {
+        // Facturas de 1 par: el valor 360 depende del total (regla del reporte 360)
+        $this->siigo([
+            '2026-12-02' => [['10:00:00', 400000, 3], ['10:00:00', 600000, 24]],
+            '2026-12-10' => [['11:00:00', 150000, 3], ['15:00:00', 900000, 24]],
+        ]);
+        $expected = json_decode(json_encode(app(SalesCutsService::class)->month('2026-12-10')), true);
+
+        $this->acting('alegra', ['sales_compliance.all']);
+        $api = $this->getJson('/api/sales_compliance/cuts?date=2026-12-10')->assertOk()->json('data.cuts');
+
+        foreach (['cuts', 'stores', 'total', 'complete', 'rankings', 'is_current'] as $key) {
+            $this->assertEquals($expected[$key], $api[$key], $key);
+        }
+        $this->assertSame(['cerrado', 'en curso'], array_slice(array_column($api['cuts'], 'state'), 0, 2));
+        $this->assertSame(config('siigo.sales_compliance.refresh_minutes'), $api['refresh_minutes']);
+
+        $this->getJson('/api/sales_compliance/cuts?date=2026-12-10&stores[]=3')->assertOk()->assertJsonCount(1, 'data.cuts.stores');
+        $this->getJson('/api/sales_compliance/cuts?date=2026-12-12')->assertStatus(422)->assertJsonValidationErrors('date');
+        $this->getJson('/api/sales_compliance/cuts?date=2026-12-10&stores[]=x')->assertStatus(422)->assertJsonValidationErrors('stores.0');
+        // Un mes viejo sin sincronizar no se arma desde aquí (regla de negocio, 422)
+        $this->getJson('/api/sales_compliance/cuts?date=2026-06-10')->assertStatus(422)->assertJsonPath('error.message', 'Ese mes no está sincronizado: no se pueden armar sus cortes desde aquí. Elige un mes más reciente.');
     }
 }

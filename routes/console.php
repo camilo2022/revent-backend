@@ -23,6 +23,9 @@ Schedule::command('siigo:export-inventory-scheduled')->dailyAt('07:00');
 // con 23:00 exactas la corrida de las 11 no saldría.
 Schedule::command('siigo:sync-unico-scheduled')->hourly()->between('08:00', '23:30');
 
+// Reporte del cumplimiento del día con la imagen del tablero: cada hora en punto de 8 a. m. a 10 p. m.
+Schedule::command('siigo:sales-compliance-report')->hourlyAt(0)->between('08:00', '22:00')->withoutOverlapping();
+
 // Ventas para el tablero de cumplimiento: cierra el día de ayer (lo vendido después de la última corrida de Único)
 // y, el día 1, deja guardado el mes completo para el presupuesto del año siguiente.
 Schedule::command('siigo:close-sales-day')->dailyAt('01:00');

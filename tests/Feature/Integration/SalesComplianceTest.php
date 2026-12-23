@@ -575,6 +575,34 @@ class SalesComplianceTest extends TestCase
         $this->assertTrue($data['sellers_complete']);
     }
 
+    public function test_el_reporte_de_cada_hora_envia_la_imagen_del_tablero(): void
+    {
+        Mail::fake();
+        $this->travelTo('2026-12-11 15:00:00');
+        $this->budget('2026-12-11', [3 => 1000]);
+        $this->siigo(['2026-12-11' => [['10:00:00', 400, [3]]]]);
+
+        $this->artisan('siigo:sales-compliance-report')->assertSuccessful();
+
+        Mail::assertSent(\App\Mail\SalesComplianceReportMail::class, function ($mail) {
+            $built = $mail->build();
+
+            return $mail->hasTo('ingenieria@revent.com.co')
+                && str_starts_with($mail->image, "\x89PNG")
+                && str_contains($built->subject, 'Cumplimiento de ventas 11/12')
+                && count($built->rawAttachments) === 1;
+        });
+    }
+
+    public function test_el_reporte_sale_cada_hora_en_punto_de_8_a_22(): void
+    {
+        $event = collect(app(\Illuminate\Console\Scheduling\Schedule::class)->events())->first(fn ($e) => str_contains($e->command, 'siigo:sales-compliance-report'));
+
+        // Cada hora en punto; el horario (between 08:00 y 22:00) lo evalúa Laravel con la hora en que corre schedule:run
+        $this->assertSame('0 * * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+    }
+
     // ------------------------------------------------------------------ Acceso
 
     public function test_solo_se_entra_con_el_enlace_firmado(): void

@@ -439,6 +439,8 @@ Route::prefix('/sales_compliance')->controller(SalesComplianceController::class)
     Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
     // Acumulado del mes: mismo permiso que el día, es otra vista del mismo tablero
     Route::get('/accumulated', 'accumulated')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
+    // Cortes 360 del mes con el Top 10 de asesoras
+    Route::get('/cuts', 'cuts')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
 });
 
 // Comparativo de ventas por tienda: el mes al corte frente a otro mes y al mismo mes del año pasado

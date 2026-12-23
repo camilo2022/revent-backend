@@ -261,6 +261,9 @@ return [
         'budget_store' => 'database',
         'refresh_minutes' => 5,
 
+        // A quién le llega el reporte de cada hora del cumplimiento del día (con la imagen del tablero)
+        'report_emails' => array_filter(array_map('trim', explode(',', env('SIIGO_SALES_COMPLIANCE_REPORT_EMAILS', 'ingenieria@revent.com.co')))),
+
         // Premios del Top 10 de asesoras en cada corte 360, del 1.er al 10.º puesto
         'prizes_360' => [170000, 130000, 110000, 90000, 75000, 70000, 65000, 60000, 55000, 50000],
 
