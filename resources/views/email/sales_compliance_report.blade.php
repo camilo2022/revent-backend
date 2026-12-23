@@ -24,13 +24,13 @@
                             </p>
                             <p style="margin:0; font-size:13px; color:#4b5563; line-height:1.5;">
                                 {{ ucfirst(\Carbon\Carbon::parse($day['date'])->locale('es')->isoFormat('dddd D [de] MMMM')) }}{{ $day['clock'] ? ' hasta las ' . $day['clock'] : '' }}.
-                                Venta {{ $money($total['total']) }}@if ($total['budget_now']) de {{ $money($total['budget_now']) }} que debían llevar a esta hora ({{ $pct($expected) }} del día)@endif.
+                                Venta {{ $money($total['total']) }}@if ($total['budget_now'] && $day['is_today']) de {{ $money($total['budget_now']) }} que debían llevar a esta hora ({{ $pct($expected) }} del día)@elseif ($total['budget']) de un presupuesto de {{ $money($total['budget']) }}@endif.
                                 @if ($total['difference'] !== null)
                                     <strong style="color:{{ $total['difference'] >= 0 ? '#15803d' : '#b91c1c' }};">{{ $total['difference'] >= 0 ? 'Van por encima ' : 'Faltan ' }}{{ $money(abs($total['difference'])) }}.</strong>
                                 @endif
                             </p>
                             <p style="margin:8px 0 0 0; font-size:13px; color:#4b5563; line-height:1.5;">
-                                {{ $day['last_week']['is_week_ago'] ? 'La semana pasada' : 'El día de comparación' }} a esta hora: {{ $money($day['last_week']['total']) }}
+                                {{ $day['last_week']['is_week_ago'] ? 'La semana pasada' : 'El día de comparación' }}{{ $day['is_today'] ? ' a esta hora' : ', el día completo' }}: {{ $money($day['last_week']['total']) }}
                                 ({{ $day['last_week']['difference'] >= 0 ? '+' : '−' }}{{ $money(abs($day['last_week']['difference'])) }}).
                                 {{ number_format($total['invoices'], 0, ',', '.') }} facturas, ticket promedio {{ $total['ticket'] ? $money($total['ticket']) : '—' }}.
                             </p>
@@ -57,7 +57,7 @@
                     <tr>
                         <td style="{{ $font }} font-size:12px; color:#6b7280; line-height:1.5;">
                             La imagen adjunta es el tablero completo de todas las tiendas, como la de "Crear imagen".
-                            <a href="{{ $url }}" style="color:#1d4ed8; font-weight:600;">Abrir el tablero en vivo</a> (el enlace sirve hasta hoy a medianoche).
+                            <a href="{{ $url }}" style="color:#1d4ed8; font-weight:600;">Abrir el tablero</a> (el enlace sirve hasta hoy a medianoche).
                         </td>
                     </tr>
                 </table>

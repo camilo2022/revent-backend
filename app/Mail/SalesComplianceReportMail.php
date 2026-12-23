@@ -18,12 +18,13 @@ class SalesComplianceReportMail extends Mailable
 
     public function build()
     {
-        $clock = $this->day['clock'] ?? now()->format('H:i');
+        // Un día pasado sale completo, con su cierre
+        $clock = $this->day['clock'] ?? 'cierre';
         $percent = $this->day['total']['percent'];
 
         return $this
-            ->subject('Cumplimiento de ventas ' . now()->format('d/m') . ' a las ' . $clock . ($percent !== null ? ' · ' . rtrim(rtrim(number_format($percent, 1, ',', '.'), '0'), ',') . '%' : ''))
+            ->subject('Cumplimiento de ventas ' . \Carbon\Carbon::parse($this->day['date'])->format('d/m') . ($this->day['clock'] ? ' a las ' . $clock : ' al cierre') . ($percent !== null ? ' · ' . rtrim(rtrim(number_format($percent, 1, ',', '.'), '0'), ',') . '%' : ''))
             ->view('email.sales_compliance_report')
-            ->attachData($this->image, 'cumplimiento_ventas_' . $this->day['date'] . '_' . str_replace(':', '', $clock) . '.png', ['mime' => 'image/png']);
+            ->attachData($this->image, 'cumplimiento_ventas_' . $this->day['date'] . ($this->day['clock'] ? '_' . str_replace(':', '', $clock) : '_cierre') . '.png', ['mime' => 'image/png']);
     }
 }
