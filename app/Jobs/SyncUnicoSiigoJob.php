@@ -46,11 +46,9 @@ class SyncUnicoSiigoJob implements ShouldQueue
             $token_siigo = $this->auth_siigo();
             $token_unico = $this->auth_unico();
 
-            // Facturas y notas crédito (devoluciones, enviadas en negativo) con los mismos filtros
-            $invoices = array_merge(
-                $this->invoices_siigo($token_siigo, $token_unico, $this->params),
-                $this->invoices_siigo($token_siigo, $token_unico, $this->params, true)
-            );
+            // A Único solo van las facturas. Las notas crédito se consultan igual, pero solo para el tablero de cumplimiento
+            $invoices = $this->invoices_siigo($token_siigo, $token_unico, $this->params);
+            $this->invoices_siigo($token_siigo, $token_unico, $this->params, true, false);
 
             $this->cache_sales($started_at);
 
@@ -142,7 +140,8 @@ class SyncUnicoSiigoJob implements ShouldQueue
         return app(SiigoClient::class)->token();
     }
 
-    private function invoices_siigo(string $token_siigo, string $token_unico, array $filters = [], bool $credit_notes = false): array
+    /** @param bool $send si se envían a Único (las notas crédito ya no se envían; se traen solo para el tablero) */
+    private function invoices_siigo(string $token_siigo, string $token_unico, array $filters = [], bool $credit_notes = false, bool $send = true): array
     {
         $allowedFilters = [
             'created_start',
@@ -187,7 +186,7 @@ class SyncUnicoSiigoJob implements ShouldQueue
                 $this->sales_documents[] = app(SiigoSalesCacheService::class)->summarize($document, $credit_notes);
             }
 
-            $processedInvoices = $this->process_invoices($data['results'], $credit_notes);
+            $processedInvoices = $send ? $this->process_invoices($data['results'], $credit_notes) : [];
 
             if (!empty($processedInvoices)) {
                 $this->purchases_unico($token_unico, $processedInvoices);

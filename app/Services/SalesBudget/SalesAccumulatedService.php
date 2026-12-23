@@ -118,6 +118,9 @@ class SalesAccumulatedService
             'sales' => $sales,
             'invoices' => $invoices,
             'ticket' => $invoices > 0 ? round($sales / $invoices) : null,
+            // Sin promedio si a alguna tienda le faltan los pares (datos guardados antes de que se contaran)
+            'units_per_ticket' => $invoices > 0 && !in_array(null, array_column(array_filter($rows, fn ($row) => $row['invoices'] > 0), 'units'), true)
+                ? round($sum($rows, 'units') / $invoices, 1) : null,
             'budget' => $totalBudget,
             'difference' => $totalBudget !== null ? $budgetedSales - $totalBudget : null,
             'percent' => $totalBudget ? round($budgetedSales * 100 / $totalBudget, 1) : null,
@@ -163,6 +166,7 @@ class SalesAccumulatedService
     {
         $sales = round($current['sales']);
         $invoices = (int) $current['invoices'];
+        $units = empty($current['units_missing']) ? (int) ($current['units'] ?? 0) : null;
         // Qué parte del mes ya llevaba el mes comparado a esta misma fecha y hora
         $share = $lastYear > 0 && $lastYearMonth > 0 ? $lastYear / $lastYearMonth : null;
         $projection = $share ? round($sales / $share) : null;
@@ -172,6 +176,8 @@ class SalesAccumulatedService
             'sales' => $sales,
             'invoices' => $invoices,
             'ticket' => $invoices > 0 ? round($sales / $invoices) : null,
+            'units' => $units,
+            'units_per_ticket' => $invoices > 0 && $units !== null ? round($units / $invoices, 1) : null,
             'budget' => $budget === null ? null : round($budget),
             // Superávit si es positivo, déficit si es negativo
             'difference' => $budget === null ? null : round($sales - $budget),
@@ -257,6 +263,12 @@ class SalesAccumulatedService
                 $warehouse = $moved[$movement[1]] ?? $movement[1];
                 $period['stores'][$warehouse]['sales'] = ($period['stores'][$warehouse]['sales'] ?? 0) + $movement[2];
                 $period['stores'][$warehouse]['invoices'] = ($period['stores'][$warehouse]['invoices'] ?? 0) + $movement[3];
+
+                // Pares de las facturas; si alguna se guardó antes de que se contaran, no se puede sacar el promedio
+                if ($movement[3] > 0) {
+                    $period['stores'][$warehouse]['units'] = ($period['stores'][$warehouse]['units'] ?? 0) + ($movement[6] ?? 0);
+                    $period['stores'][$warehouse]['units_missing'] = ($period['stores'][$warehouse]['units_missing'] ?? false) || !array_key_exists(6, $movement);
+                }
             }
         }
 

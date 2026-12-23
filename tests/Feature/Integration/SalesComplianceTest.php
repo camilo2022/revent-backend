@@ -52,7 +52,7 @@ class SalesComplianceTest extends TestCase
         ]));
     }
 
-    /** Documentos de Siigo por fecha: [fecha => [[hora, total, bodegas, centro de costo, es nota crédito]]]. */
+    /** Documentos de Siigo por fecha: [fecha => [[hora, total, bodegas, centro de costo, es nota crédito, pares por bodega]]]. */
     private function siigo(array $days): void
     {
         $this->mock(SiigoClient::class, function ($mock) use ($days) {
@@ -66,7 +66,7 @@ class SalesComplianceTest extends TestCase
                         'total' => $d[1],
                         'cost_center' => $d[3] ?? 197,
                         'metadata' => ['created' => "{$query['created_start']}T{$d[0]}.12"],
-                        'items' => array_map(fn ($id) => ['warehouse' => ['id' => $id], 'total' => $d[1]], $d[2]),
+                        'items' => array_map(fn ($id) => ['code' => 'A1', 'warehouse' => ['id' => $id], 'total' => $d[1], 'quantity' => $d[5] ?? 1], $d[2]),
                     ])->values()->all();
             });
         });
@@ -319,7 +319,7 @@ class SalesComplianceTest extends TestCase
 
             return match (true) {
                 str_contains($url, '/v1/invoices') => Http::response(['results' => [$document('FV-1', 500, 704, 51), $document('FV-2', 300, 197, 3)]]),
-                str_contains($url, '/v1/credit-notes') => Http::response(['results' => [$document('NC-1', 100, 197, 3)]]),
+                str_contains($url, '/v1/credit-notes') => Http::response(['results' => [$document('NC-1', 100, 704, 51)]]),
                 str_contains($url, '/auth') => Http::response(['access_token' => 't', 'data' => ['access_token' => 't']]),
                 default => Http::response(['data' => []]),
             };
@@ -333,12 +333,12 @@ class SalesComplianceTest extends TestCase
         $sent = [];
         $run(['created_start' => '2026-12-11 00:00:00']);
 
-        // A Único solo va lo de su centro comercial, igual que siempre
+        // A Único solo van las facturas de su centro comercial: la nota crédito, aunque sea de Único, ya no se envía
         $this->assertSame(['FV-1'], array_column($sent, 'purchase_number'));
         $this->assertSame([500], array_column($sent, 'purchase_total'));
         // Al tablero, todas las tiendas con las notas crédito restadas
         $saved = Cache::store('array')->get('SIIGO:SALES:DAY:2026-12-11');
-        $this->assertEquals([[51, 500.0], [3, 300.0], [3, -100.0]], array_map(fn ($m) => [$m[1], $m[2]], $saved['movements']));
+        $this->assertEquals([[51, 500.0], [3, 300.0], [51, -100.0]], array_map(fn ($m) => [$m[1], $m[2]], $saved['movements']));
     }
 
     public function test_el_cierre_del_ultimo_dia_deja_el_mes_sincronizado_sin_repetir_consultas(): void
@@ -363,6 +363,26 @@ class SalesComplianceTest extends TestCase
         CloseSalesDaySiigoJob::dispatchSync('2027-02-28');
         $this->assertSame(['2027-02-28'], array_values(array_unique($asked)));
         $this->assertTrue(app(SiigoSalesCacheService::class)->hasMonth('2027-02'));
+    }
+
+    public function test_muestra_los_productos_por_ticket_sin_contar_bolsas(): void
+    {
+        $this->travelTo('2026-12-11 09:00:00');
+        $this->siigo(['2026-12-10' => [
+            ['12:00:00', 300, [3], 197, false, 3],
+            ['13:00:00', 100, [3], 197, false, 1],
+            ['14:00:00', 50, [3], 197, true, 1],
+        ]]);
+
+        $day = app(SalesComplianceService::class)->day('2026-12-10', [3]);
+
+        // 4 pares en 2 facturas; la nota crédito no cuenta
+        $this->assertSame(2.0, $day['stores'][0]['units_per_ticket']);
+        $this->assertSame(2.0, $day['total']['units_per_ticket']);
+
+        // Las bolsas no son producto
+        $document = ['total' => 10, 'items' => [['code' => 'G18022025', 'quantity' => 5], ['code' => 'A1', 'quantity' => 2]], 'metadata' => ['created' => '2026-12-10T10:00:00']];
+        $this->assertSame(2, app(SiigoSalesCacheService::class)->summarize($document, false)['units']);
     }
 
     // ------------------------------------------------------------------ Acumulado del mes

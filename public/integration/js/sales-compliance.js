@@ -57,6 +57,8 @@
         return (n < 0 ? '-$' : '$') + short;
     };
     const pct = (n) => n.toLocaleString('es-CO', { maximumFractionDigits: 1 }) + '%';
+    // Productos por factura (pares); sin dato, una raya
+    const units = (n) => (n === null || n === undefined ? '—' : n.toLocaleString('es-CO', { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
     const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
     const longDate = (value) => new Date(value + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
 
@@ -116,7 +118,9 @@
         const invoices = el('td', 'sc-invoices', store.invoices ? store.invoices.toLocaleString('es-CO') : (store.total ? '0' : data.opens_at ? '—' : 'Sin ventas'));
         const ticket = el('td', 'sc-d', store.ticket ? money(store.ticket) : '—');
         if (store.ticket) { invoices.append(el('small', 'sc-money', money(store.ticket))); ticket.title = invoices.title = `Ticket promedio ${full(store.ticket)}`; }
-        tr.append(sale, budget, gap, percent, invoices, ticket);
+        const perTicket = el('td', 'sc-d', units(store.units_per_ticket));
+        if (store.units_per_ticket !== null && store.units_per_ticket !== undefined) { invoices.append(el('small', '', `${units(store.units_per_ticket)} prod.`)); perTicket.title = `${units(store.units_per_ticket)} productos por factura, en promedio`; }
+        tr.append(sale, budget, gap, percent, invoices, ticket, perTicket);
         return tr;
     }
 
@@ -231,7 +235,7 @@
         $('kDifference').textContent = week === 0 ? `Igual que el ${longDate(data.last_week.date)}` : ` ${week > 0 ? 'más' : 'menos'} que el ${longDate(data.last_week.date)}`;
         if (week !== 0) $('kDifference').prepend(el('strong', 'sc-week ' + (week > 0 ? 'up' : 'down'), `${week > 0 ? '▲' : '▼'} ${money(Math.abs(week))}`));
         $('kTicket').textContent = total.ticket ? money(total.ticket) : '—';
-        $('kInvoices').textContent = `${total.invoices.toLocaleString('es-CO')} facturas`;
+        $('kInvoices').textContent = `${total.invoices.toLocaleString('es-CO')} facturas` + (total.units_per_ticket === null || total.units_per_ticket === undefined ? '' : ` · ${units(total.units_per_ticket)} productos por ticket`);
 
         const head = el('tr');
         head.append(el('th', '', '#'), el('th', 'name', 'Tienda'));
@@ -254,7 +258,9 @@
         });
         const gap = el('th', '', 'Diferencia');
         if (running) gap.append(el('small', '', 'a esta hora'));
-        head.append(el('th', '', 'Presupuesto'), gap, ...['% del día', 'Facturas', 'Ticket'].map((text) => el('th', '', text)));
+        const perTicketHead = el('th', '', 'Productos');
+        perTicketHead.append(el('small', '', 'por ticket'));
+        head.append(el('th', '', 'Presupuesto'), gap, ...['% del día', 'Facturas', 'Ticket'].map((text) => el('th', '', text)), perTicketHead);
         $('scHead').replaceChildren(head);
         ranges(data.color_ranges, cuts.find((cut) => cut.state === 'en curso'));
         $('scRows').replaceChildren(...sorted(data.stores).map((store, i) => row(store, cuts, i + 1, data, running)));
@@ -307,7 +313,7 @@
         const th = (text, sub, className = '') => { const cell = el('th', className, text); if (sub) cell.append(el('small', '', sub)); return cell; };
         const head = el('tr');
         head.append(th('#'), th('Tienda', '', 'name'), th('Venta acumulada', `1 al ${data.day}`), th('Presupuesto', 'a la fecha'), th('Balance', 'a la fecha'), th('% cumpl.', 'acumulado'),
-            th('Presupuesto', 'del mes', 'group'), th('% del mes'), th(capital(monthName(b.month)), `al ${b.last_day}`, 'group'), th('Crecimiento'), th(capital(monthName(b.month)), 'mes completo'),
+            th('Presupuesto', 'del mes', 'group'), th('% del mes'), th('Ticket', 'promedio', 'group'), th('Productos', 'por ticket'), th(capital(monthName(b.month)), `al ${b.last_day}`, 'group'), th('Crecimiento'), th(capital(monthName(b.month)), 'mes completo'),
             th('Llevaba', 'de su venta del mes'), th('Proyección', 'al cierre', 'group'), th('% proyección', 'del presupuesto'));
         head.children[0].style.textAlign = head.children[1].style.textAlign = 'left';
         $('mHead').replaceChildren(head);
@@ -322,7 +328,7 @@
             const percent = cell(store.percent, pct, 'strong ' + tone(store.percent === null ? null : store.percent - 100));
             const projectionPercent = cell(store.projection_percent, pct, 'strong ' + tone(store.projection_percent === null ? null : store.projection_percent - 100));
             tr.append(el('td', '', position), name, cell(store.sales, money, 'strong'), cell(store.budget, money), diff, percent,
-                cell(store.budget_month, money, 'split'), cell(store.percent_month, pct), cell(store.last_year, money, 'split'), cell(store.growth, (n) => (n >= 0 ? '+' : '') + pct(n), tone(store.growth)),
+                cell(store.budget_month, money, 'split'), cell(store.percent_month, pct), cell(store.ticket, money, 'split'), cell(store.units_per_ticket, units), cell(store.last_year, money, 'split'), cell(store.growth, (n) => (n >= 0 ? '+' : '') + pct(n), tone(store.growth)),
                 cell(store.last_year_month, money), cell(store.share, pct), projection, projectionPercent);
             return tr;
         };

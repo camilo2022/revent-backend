@@ -68,6 +68,7 @@ class SalesComplianceService
         $total['total'] = $this->until($movements, $clock);
         $total['invoices'] = array_sum(array_column($movements, 3));
         $total['ticket'] = $total['invoices'] > 0 ? round($total['total'] / $total['invoices']) : null;
+        $total['units_per_ticket'] = $this->unitsPerTicket($movements);
 
         $lastWeekSales = $this->until(
             array_filter($this->movements($lastWeek), fn ($movement) => isset($warehouses[$movement[1]])),
@@ -236,6 +237,7 @@ class SalesComplianceService
             'difference' => $budgetNow ? round($total - $budgetNow) : null,
             'invoices' => $invoices,
             'ticket' => $invoices > 0 ? round($total / $invoices) : null,
+            'units_per_ticket' => $this->unitsPerTicket($movements),
             'cuts' => $cells,
         ];
     }
@@ -258,6 +260,26 @@ class SalesComplianceService
         }
 
         return count($levels) + 1;
+    }
+
+    /** Pares por factura; null si no hay facturas o los datos se guardaron antes de que se contaran los pares. */
+    public static function unitsPerTicket(array $movements): ?float
+    {
+        $invoices = 0;
+        $units = 0;
+
+        foreach ($movements as $movement) {
+            if ($movement[3] > 0) {
+                if (!array_key_exists(6, $movement)) {
+                    return null;
+                }
+
+                $invoices += $movement[3];
+                $units += $movement[6];
+            }
+        }
+
+        return $invoices > 0 ? round($units / $invoices, 1) : null;
     }
 
     /** Venta acumulada hasta una hora, incluida (las 12:00:00 cuentan para el corte de las 12). */
