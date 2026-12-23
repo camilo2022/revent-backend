@@ -276,3 +276,12 @@
 .sc-mtable thead th.name { background: #fff; z-index: 1; }
 .sc-mtable tbody tr:hover td.name { background: #f3f4f6; }
 .sc-mtable tfoot td.name { background: #eef0f2; }
+
+/* Cortes 360: cada corte con su valor 360 y cuántas facturas lo hicieron; el corte en curso va enmarcado como en el día */
+#scCuts.loading { opacity: .35; pointer-events: none; }
+.sc-cuts-table td.cut { text-align: right; min-width: 130px; border-left: 3px solid #fff; }
+.sc-cuts-table td.cut strong { display: block; font-size: 1rem; }
+.sc-cuts-table td.running { outline: 2px solid #111827; outline-offset: -2px; border-radius: 8px; }
+.sc-cuts-table td.pending { color: #9ca3af; background: #f6f7f8; }
+.sc-cuts-table th.pending { color: #9ca3af; }
+.sc-cuts-table td.split strong { display: block; }

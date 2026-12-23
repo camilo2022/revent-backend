@@ -437,6 +437,8 @@ Route::prefix('/stores')->controller(StoreController::class)->group(function () 
 // Cumplimiento de ventas: quien tiene el permiso ve el ranking de todas las tiendas
 Route::prefix('/sales_compliance')->controller(SalesComplianceController::class)->group(function () {
     Route::get('/all', 'all')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
+    // Acumulado del mes: mismo permiso que el día, es otra vista del mismo tablero
+    Route::get('/accumulated', 'accumulated')->middleware(['auth:sanctum', 'can:sales_compliance.all']);
 });
 
 // Comparativo de ventas por tienda: el mes al corte frente a otro mes y al mismo mes del año pasado
@@ -481,6 +483,8 @@ Route::prefix('/integration')->middleware(['auth:sanctum', 'throttle:30,1'])->gr
 
     // === exports_invoice ===
     Route::post('/exports/invoice', [\App\Http\Controllers\Api\Integration\ExportController::class, 'invoice'])->middleware(['can:integration.exports_invoice.send', 'throttle:10,1,integration-write']);
+    // Qué tanto del periodo ya está guardado; lo usan los formularios de facturación y de facturación 360
+    Route::get('/exports/invoice/cache_status', [\App\Http\Controllers\Api\Integration\ExportController::class, 'invoiceCacheStatus'])->middleware('can:integration.exports_invoice.send|integration.exports_invoice_360.send');
     // === fin exports_invoice ===
 
     // === exports_invoice_360 ===

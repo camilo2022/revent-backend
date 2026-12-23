@@ -9,6 +9,7 @@ use App\Jobs\ExportPurchaseSiigoJob;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Integration\Concerns\G1TestHelpers;
 use Tests\TestCase;
 
@@ -156,5 +157,41 @@ class ExportsTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['inventory_type', 'type']);
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_estado_de_la_cache_de_facturacion_con_el_permiso_de_facturacion_o_de_360(): void
+    {
+        Storage::fake('local');
+        Carbon::setTestNow('2026-11-11 10:00:00');
+        $url = '/api/integration/exports/invoice/cache_status';
+
+        $this->getJson("{$url}?month=2026-03")->assertStatus(401);
+
+        $this->actingWith(['integration.exports_purchase.send']);
+        $this->getJson("{$url}?month=2026-03")->assertStatus(403);
+
+        foreach (['integration.exports_invoice.send', 'integration.exports_invoice_360.send'] as $permission) {
+            $this->actingWith([$permission]);
+
+            $this->getJson("{$url}?month=2026-03")
+                ->assertOk()
+                ->assertJsonPath('data.cache.days', 31)
+                ->assertJsonPath('data.cache.cached', 0)
+                ->assertJsonPath('data.cache.includes_today', false)
+                ->assertJsonPath('data.cache.catalogs.purchases', null)
+                ->assertJsonStructure(['data' => ['cache' => ['days', 'cached', 'missing', 'includes_today', 'always_fetched', 'catalogs' => ['purchases', 'products'], 'catalog_hours', 'recent_days']]]);
+        }
+
+        // Sin periodo toma el mes en curso hasta hoy; hoy nunca queda guardado
+        $this->getJson($url)->assertOk()->assertJsonPath('data.cache.days', 11)->assertJsonPath('data.cache.includes_today', true);
+
+        $this->getJson("{$url}?created_start=1900-01-01&created_end=2026-11-01")
+            ->assertStatus(422)->assertJsonPath('error.message', 'El periodo es demasiado largo.');
+        $this->getJson("{$url}?created_start=2026-02-10&created_end=2026-02-05")
+            ->assertStatus(422)->assertJsonValidationErrors('created_end');
+        $this->getJson("{$url}?month=2026/03")
+            ->assertStatus(422)->assertJsonValidationErrors('month');
+
+        Carbon::setTestNow();
     }
 }

@@ -6,11 +6,14 @@ use App\Jobs\SendSalesBudgetTemplateSiigoJob;
 use App\Models\Store;
 use App\Models\StoreBudget;
 use App\Models\User;
+use App\Services\SalesBudget\SalesAccumulatedService;
+use App\Services\SalesBudget\SalesBudgetDatabase;
 use App\Services\SalesBudget\SalesBudgetStore;
 use App\Services\SalesBudget\SalesComplianceService;
 use App\Services\Siigo\SiigoCatalogService;
 use App\Services\Siigo\SiigoClient;
 use App\Services\Siigo\SiigoSalesCacheService;
+use App\Services\Siigo\SiigoSalesWarehousesService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -121,9 +124,10 @@ class StoreBudgetTest extends TestCase
         $id = $this->storeId(3);
         $this->getJson("/api/stores/budgets/all/{$id}")->assertStatus(401);
         $this->getJson('/api/sales_compliance/all?date=2026-12-10')->assertStatus(401);
+        $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10')->assertStatus(401);
 
         $this->acting('alegra', []);
-        foreach (["stores/budgets/all/{$id}", 'stores/budgets/find/1', "stores/budgets/status/{$id}", "stores/budgets/template/{$id}", 'sales_compliance/all'] as $url) {
+        foreach (["stores/budgets/all/{$id}", 'stores/budgets/find/1', "stores/budgets/status/{$id}", "stores/budgets/template/{$id}", 'sales_compliance/all', 'sales_compliance/accumulated?date=2026-12-10'] as $url) {
             $this->getJson("/api/{$url}")->assertStatus(403);
         }
         $this->postJson("/api/stores/budgets/store/{$id}")->assertStatus(403);
@@ -240,5 +244,43 @@ class StoreBudgetTest extends TestCase
 
         $this->getJson('/api/sales_compliance/all?date=2026-12-10&stores[]=3')->assertOk()->assertJsonCount(1, 'data.compliance.stores')->assertJsonPath('data.compliance.total.budget', 1000);
         $this->getJson('/api/sales_compliance/all?date=2026-12-12')->assertStatus(422)->assertJsonValidationErrors('date');
+
+        // Se puede comparar contra otro día en vez del mismo día de la semana pasada
+        $this->getJson('/api/sales_compliance/all?date=2026-12-10&compare=2026-12-09')->assertOk()->assertJsonPath('data.compliance.last_week.date', '2026-12-09');
+        $this->getJson('/api/sales_compliance/all?date=2026-12-10&compare=2026-12-10')->assertStatus(422)->assertJsonValidationErrors('compare');
+        $this->getJson('/api/sales_compliance/all?date=2026-12-10&compare=2026-12-12')->assertStatus(422)->assertJsonValidationErrors('compare');
+    }
+
+    public function test_el_acumulado_da_lo_mismo_que_el_servicio_con_el_presupuesto_de_la_api(): void
+    {
+        $this->siigo([
+            '2026-12-01' => [['10:00:00', 400, 3], ['10:00:00', 600, 24]],
+            '2026-12-10' => [['11:00:00', 150, 3], ['15:00:00', 900, 24]],
+        ]);
+        $days = ['2026-12-01' => 50, '2026-12-10' => 50];
+        StoreBudget::create(['store_id' => $this->storeId(3), 'period' => '2026-12', 'value' => 1000, 'settings' => ['days' => $days]]);
+        StoreBudget::create(['store_id' => $this->storeId(24), 'period' => '2026-12', 'value' => 2000, 'settings' => ['days' => $days]]);
+        // El presupuesto de la web es otro: la API no debe usarlo
+        app(SalesBudgetStore::class)->save('2026-12', [3 => ['name' => 'ALEGRA', 'total' => 99999, 'days' => ['2026-12-10' => ['percent' => 1, 'amount' => 99999]]]]);
+
+        $budgets = app(SalesBudgetDatabase::class);
+        $sales = app(SiigoSalesCacheService::class);
+        $warehouses = app(SiigoSalesWarehousesService::class);
+        $expected = json_decode(json_encode((new SalesAccumulatedService($sales, $warehouses, $budgets, new SalesComplianceService($sales, $warehouses, $budgets)))->month('2026-12-10')), true);
+
+        $this->acting('alegra', ['sales_compliance.all']);
+        $api = $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10')->assertOk()->json('data.accumulated');
+
+        foreach (['stores', 'total', 'base', 'has_budget'] as $key) {
+            $this->assertEquals($expected[$key], $api[$key], $key);
+        }
+        $this->assertEquals(3000, $api['total']['budget_month']);
+        $this->assertSame(config('siigo.sales_compliance.refresh_minutes'), $api['refresh_minutes']);
+        $this->assertIsArray($api['base_months']);
+
+        $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10&stores[]=3')->assertOk()->assertJsonCount(1, 'data.accumulated.stores');
+        $this->getJson('/api/sales_compliance/accumulated?date=2026-12-12')->assertStatus(422)->assertJsonValidationErrors('date');
+        $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10&base=2026-12')->assertStatus(422)->assertJsonValidationErrors('base');
+        $this->getJson('/api/sales_compliance/accumulated?date=2026-12-10&base=2026-11')->assertOk()->assertJsonPath('data.accumulated.base.month', '2026-11');
     }
 }

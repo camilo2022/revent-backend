@@ -117,6 +117,7 @@ Route::post('/siigo/sales_compliance/access', [SalesComplianceSiigoController::c
 Route::get('/siigo/sales_compliance', [SalesComplianceSiigoController::class, 'sales_compliance'])->middleware('signed')->name('siigo.sales_compliance');
 Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores,compare')->name('siigo.sales_compliance_data');
 Route::get('/siigo/sales_compliance/accumulated', [SalesComplianceSiigoController::class, 'sales_compliance_accumulated'])->middleware('signed:date,stores,base')->name('siigo.sales_compliance_accumulated');
+Route::get('/siigo/sales_compliance/cuts', [SalesComplianceSiigoController::class, 'sales_compliance_cuts'])->middleware('signed:date,stores')->name('siigo.sales_compliance_cuts');
 
 // Comparativo de ventas por tienda (mes al corte frente al mes anterior y al año pasado): solo con enlace firmado de 24 horas
 Route::get('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_access'])->name('siigo.sales_comparison_access');

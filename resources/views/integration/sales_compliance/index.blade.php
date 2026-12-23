@@ -7,7 +7,7 @@
 @endpush
 
 @section('content')
-<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-accumulated-url="{{ $accumulatedUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
+<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-accumulated-url="{{ $accumulatedUrl }}" data-cuts-url="{{ $cutsUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
 
     <div class="sc-head">
         <div>
@@ -55,6 +55,7 @@
     <div class="sc-views" role="tablist" aria-label="Qué ver">
         <button type="button" role="tab" id="scTabDay" aria-selected="true" aria-controls="scBody">Cumplimiento del día</button>
         <button type="button" role="tab" id="scTabMonth" aria-selected="false" aria-controls="scMonth">Acumulado del mes</button>
+        <button type="button" role="tab" id="scTabCuts" aria-selected="false" aria-controls="scCuts">Cortes 360</button>
     </div>
 
     <div class="sc-message" id="scMessage" role="status"></div>
@@ -118,6 +119,36 @@
                     <thead id="mHead"></thead>
                     <tbody id="mRows"></tbody>
                     <tfoot id="mFoot"></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="scCuts" hidden>
+        <div class="sc-kpis">
+            <div class="sc-card sc-hero">
+                <div class="sc-label" id="cCurrentLabel">Corte en curso</div>
+                <div class="sc-hero-value"><span id="cCurrent"></span></div>
+                <div class="sc-foot" id="cCurrentFoot"></div>
+            </div>
+            <div class="sc-card"><div class="sc-label">360 del mes</div><div class="sc-value" id="cScore"></div><div class="sc-foot" id="cScoreFoot"></div></div>
+            <div class="sc-card"><div class="sc-label">Facturas 360</div><div class="sc-value" id="cCount"></div><div class="sc-foot" id="cCountFoot"></div></div>
+            <div class="sc-card"><div class="sc-label">Facturas del mes</div><div class="sc-value" id="cInvoices"></div><div class="sc-foot" id="cInvoicesFoot"></div></div>
+        </div>
+
+        <div class="sc-card sc-guide">
+            <div>
+                <h2>Cómo se cuenta</h2>
+                <p>Una factura es 360 si tiene 3 pares o más y vale $200.000 o más (sin bolsas). Cada 3 pares y cada $200.000 más sube un nivel, hasta 6, y la factura vale el promedio de los dos niveles: igual que el reporte de facturación 360. Los cortes terminan el mismo día de la semana en que termina el mes; el primero dura al menos 7 días.</p>
+            </div>
+        </div>
+
+        <div class="sc-card sc-table-card">
+            <div class="sc-scroll">
+                <table class="sc-mtable sc-cuts-table">
+                    <thead id="cHead"></thead>
+                    <tbody id="cRows"></tbody>
+                    <tfoot id="cFoot"></tfoot>
                 </table>
             </div>
         </div>

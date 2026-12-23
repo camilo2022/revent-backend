@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Cache;
  * y un cache:clear normal no lo borra. Solo se guarda hora, bodega, valor y tipo; nada del cliente.
  *
  * Cada movimiento es [hora H:i:s, id de bodega, valor (negativo si es nota crédito), facturas (1 o 0), centro de costo,
- * fecha del documento (Y-m-d, o null si es la misma del día en que se creó), productos de la factura (0 en notas crédito)].
+ * fecha del documento (Y-m-d, o null si es la misma del día en que se creó), productos de la factura (0 en notas crédito),
+ * valor 360 de la factura (0 si no califica; ver score360())].
  * Los movimientos se guardan por día de creación; el comparativo los vuelve a agrupar por fecha del documento, como el reporte
  * de Siigo. Los guardados antes de 2026-12-16 no traen el centro de costo, ni los de antes de 2026-12-22 la fecha del
  * documento ni los productos.
@@ -255,6 +256,8 @@ class SiigoSalesCacheService
     public function summarize(array $document, bool $creditNote): array
     {
         $created = (string) data_get($document, 'metadata.created');
+        $products = collect($document['items'] ?? [])
+            ->reject(fn ($item) => in_array($item['code'] ?? null, config('siigo.invoices.excluded_product_codes'), true));
 
         return [
             'date' => substr($created, 0, 10),
@@ -266,9 +269,8 @@ class SiigoSalesCacheService
             // Fecha que lleva el documento: puede ser otra que la de creación (facturas hechas antes con fecha de otro día)
             'document_date' => substr((string) ($document['date'] ?? ''), 0, 10),
             // Pares de la factura, sin bolsas ni otros códigos que no son producto
-            'units' => $creditNote ? 0 : (int) round(collect($document['items'] ?? [])
-                ->reject(fn ($item) => in_array($item['code'] ?? null, config('siigo.invoices.excluded_product_codes'), true))
-                ->sum(fn ($item) => (float) ($item['quantity'] ?? 0))),
+            'units' => $creditNote ? 0 : (int) round($products->sum(fn ($item) => (float) ($item['quantity'] ?? 0))),
+            'score360' => $creditNote ? 0.0 : self::score360((int) round($products->sum(fn ($item) => (float) ($item['quantity'] ?? 0))), (float) $products->sum(fn ($item) => (float) ($item['total'] ?? 0))),
             'warehouses' => collect($document['items'] ?? [])->pluck('warehouse.id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all(),
         ];
     }
@@ -319,10 +321,23 @@ class SiigoSalesCacheService
                 $document['cost_center'] ?? 0,
                 !empty($document['document_date']) && $document['document_date'] !== $date ? $document['document_date'] : null,
                 $document['units'] ?? 0,
+                $document['score360'] ?? 0.0,
             ])
             ->sortBy(0)
             ->values()
             ->all();
+    }
+
+    /**
+     * Valor 360 de una factura, la misma regla del reporte de facturación 360 (InvoiceSiigoExport): desde 3 pares y
+     * $200.000 (sin bolsas); cada 3 pares y cada $200.000 más sube un nivel, hasta 6, y vale el promedio de los dos niveles.
+     */
+    public static function score360(int $units, float $total): float
+    {
+        $byUnits = $units <= 2 ? 0 : min(6, intdiv($units - 3, 3) + 1);
+        $byValue = $total < 200000 ? 0 : min(6, intdiv((int) $total, 200000));
+
+        return $byUnits && $byValue ? ($byUnits + $byValue) / 2 : 0.0;
     }
 
     /** Bodega con la que más factura cada centro de costo en el día. */

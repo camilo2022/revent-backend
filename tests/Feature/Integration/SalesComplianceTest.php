@@ -495,13 +495,56 @@ class SalesComplianceTest extends TestCase
         $this->assertFalse($month['base']['until_clock']);
     }
 
+    // ------------------------------------------------------------------ Cortes 360
+
+    public function test_los_cortes_terminan_el_dia_de_la_semana_del_fin_de_mes_y_el_primero_dura_al_menos_7_dias(): void
+    {
+        $range = fn (string $month) => array_map(fn ($c) => substr($c['from'], 8) . '-' . substr($c['to'], 8), \App\Services\SalesBudget\SalesCutsService::cuts($month));
+
+        // Diciembre 2026 empieza martes y termina jueves: del 1 al 10 y luego de 7 en 7
+        $this->assertSame(['01-10', '11-17', '18-24', '25-31'], $range('2026-12'));
+        // Febrero 2027 (28 días, termina domingo): cuatro cortes exactos de 7
+        $this->assertSame(['01-07', '08-14', '15-21', '22-28'], $range('2027-02'));
+        // Meses de 30 y 29 días: el primer corte dura 9 y 8 días
+        $this->assertSame(['01-09', '10-16', '17-23', '24-30'], $range('2026-11'));
+        $this->assertSame(['01-08', '09-15', '16-22', '23-29'], $range('2028-02'));
+    }
+
+    public function test_los_cortes_cuentan_las_facturas_360_de_cada_tienda(): void
+    {
+        $this->travelTo('2026-12-12 09:00:00');
+        $this->siigo([
+            // 3 pares y $250.000: nivel 1 y 1 = 1
+            '2026-12-02' => [['10:00:00', 250000, [3], 197, false, 3]],
+            // 6 pares y $650.000: nivel 2 y 3 = 2,5
+            '2026-12-11' => [['10:00:00', 650000, [3], 197, false, 6], ['11:00:00', 90000, [3], 197, false, 1]],
+            // No es 360: 2 pares
+            '2026-12-12' => [['08:00:00', 500000, [3], 197, false, 2]],
+        ]);
+
+        $data = app(\App\Services\SalesBudget\SalesCutsService::class)->month('2026-12-12', [3]);
+        $alegra = $data['stores'][0];
+
+        $this->assertSame(['cerrado', 'en curso', 'pendiente', 'pendiente'], array_column($data['cuts'], 'state'));
+        $this->assertSame(1.0, $alegra['cuts'][0]['score']);
+        $this->assertSame(2.5, $alegra['cuts'][1]['score']);
+        $this->assertSame(1, $alegra['cuts'][1]['count360']);
+        $this->assertSame(3, $alegra['cuts'][1]['invoices']);
+        $this->assertNull($alegra['cuts'][2]);
+        $this->assertSame(3.5, $alegra['score']);
+        $this->assertTrue($data['complete']);
+        // La misma regla del reporte 360
+        $this->assertSame(0.0, SiigoSalesCacheService::score360(2, 900000));
+        $this->assertSame(6.0, SiigoSalesCacheService::score360(40, 5000000));
+    }
+
     // ------------------------------------------------------------------ Acceso
 
     public function test_solo_se_entra_con_el_enlace_firmado(): void
     {
         $this->siigo([]);
 
-        foreach (['sales_compliance', 'sales_compliance_data', 'sales_compliance_accumulated', 'sales_budget', 'sales_budget_status', 'sales_budget_template'] as $route) {
+        foreach (['sales_compliance', 'sales_compliance_data', 'sales_compliance_accumulated', 'sales_compliance_cuts', 'sales_budget', 'sales_budget_status', 'sales_budget_template'] as $route) {
             $this->get(route("siigo.{$route}"))->assertForbidden();
         }
         $this->post(route('siigo.sales_budget_confirm'))->assertForbidden();

@@ -6,13 +6,16 @@ use App\Http\Controllers\Api\Integration\Concerns\BuildsDateRangeFilters;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Integration\Exports\Invoice360ExportRequest;
 use App\Http\Requests\Api\Integration\Exports\InventoryExportRequest;
+use App\Http\Requests\Api\Integration\Exports\InvoiceCacheStatusRequest;
 use App\Http\Requests\Api\Integration\Exports\InvoiceExportRequest;
 use App\Http\Requests\Api\Integration\Exports\PurchaseExportRequest;
 use App\Http\Resources\Api\Integration\Exports\ExportQueuedResource;
+use App\Http\Resources\Api\Integration\Exports\InvoiceCacheStatusResource;
 use App\Jobs\ExportInventorySiigoJob;
 use App\Jobs\ExportInvoice360SiigoJob;
 use App\Jobs\ExportInvoiceSiigoJob;
 use App\Jobs\ExportPurchaseSiigoJob;
+use App\Services\Siigo\SiigoInvoiceDocumentsCache;
 use App\Traits\ApiFailure;
 use App\Traits\ApiMessage;
 use App\Traits\ApiResponser;
@@ -64,6 +67,25 @@ class ExportController extends Controller
     public function purchase(PurchaseExportRequest $request)
     {
         return $this->dispatchDateRangeExport($request, ExportPurchaseSiigoJob::class);
+    }
+
+    /** Qué tanto del periodo ya está guardado (lo usan los formularios de facturación y facturación 360). */
+    public function invoiceCacheStatus(InvoiceCacheStatusRequest $request, SiigoInvoiceDocumentsCache $cache)
+    {
+        try {
+            $filters = $this->dateRangeFilters($request->validated());
+
+            return $this->successResponse(
+                new InvoiceCacheStatusResource($cache->status($filters['created_start'], $filters['created_end'])),
+                $this->getMessage('Success'),
+                200
+            );
+        } catch (\InvalidArgumentException $e) {
+            // Periodo demasiado largo: es un error de quien consulta, no del servidor
+            return $this->errorResponse(['message' => $e->getMessage(), 'error' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            return $this->failure($e);
+        }
     }
 
     /** Despacha el job con el rango de fechas validado. */

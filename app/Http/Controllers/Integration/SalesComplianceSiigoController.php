@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Integration;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Integration\Concerns\SendsAccessLink;
 use App\Http\Requests\Integration\SalesCompliance\AccumulatedRequest;
+use App\Http\Requests\Integration\SalesCompliance\CutsRequest;
 use App\Http\Requests\Integration\SalesCompliance\DataRequest;
 use App\Http\Requests\Integration\SalesCompliance\SendAccessLinkRequest;
 use App\Mail\SalesComplianceAccessLinkMail;
 use App\Services\SalesBudget\SalesAccumulatedService;
 use App\Services\SalesBudget\SalesComplianceService;
+use App\Services\SalesBudget\SalesCutsService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\URL;
@@ -51,6 +53,7 @@ class SalesComplianceSiigoController extends Controller
         return view('integration.sales_compliance.index', [
             'dataUrl' => URL::temporarySignedRoute('siigo.sales_compliance_data', $expires),
             'accumulatedUrl' => URL::temporarySignedRoute('siigo.sales_compliance_accumulated', $expires),
+            'cutsUrl' => URL::temporarySignedRoute('siigo.sales_compliance_cuts', $expires),
             // Meses con que se puede proyectar el acumulado: los sincronizados
             'baseMonths' => array_reverse(array_keys(collect(app(\App\Services\Siigo\SiigoSalesCacheService::class)->months())->sortKeys()->all())),
             'today' => now()->toDateString(),
@@ -84,6 +87,25 @@ class SalesComplianceSiigoController extends Controller
             $stores = array_map('intval', array_filter(explode(',', (string) $request->validated('stores'))));
 
             return response()->json($accumulated->month($request->validated('date'), $stores, $request->validated('base')));
+        } catch (\DomainException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'No se pudieron consultar las ventas en Siigo. Inténtalo de nuevo en unos minutos.'], 503);
+        }
+    }
+
+    /** Cortes 360 del mes: facturas 360 por tienda en cada corte semanal. */
+    public function sales_compliance_cuts(CutsRequest $request, SalesCutsService $cuts)
+    {
+        // Un mes sin sincronizar recorre en Siigo los días que no estén en la caché
+        set_time_limit(600);
+
+        try {
+            $stores = array_map('intval', array_filter(explode(',', (string) $request->validated('stores'))));
+
+            return response()->json($cuts->month($request->validated('date'), $stores));
         } catch (\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         } catch (\Throwable $e) {

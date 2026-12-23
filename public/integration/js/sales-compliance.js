@@ -12,7 +12,7 @@
     // Pestaña que se ve: el día o el acumulado del mes; se recuerda en este navegador
     const VIEW = 'sales-compliance-view';
     let view = 'day';
-    try { view = localStorage.getItem(VIEW) === 'month' ? 'month' : 'day'; } catch (e) { /* navegación privada */ }
+    try { view = ['month', 'cuts'].includes(localStorage.getItem(VIEW)) ? localStorage.getItem(VIEW) : 'day'; } catch (e) { /* navegación privada */ }
     // Por defecto el acumulado se proyecta con el mismo mes del año pasado
     const lastYearMonth = (value) => `${Number(value.slice(0, 4)) - 1}${value.slice(4, 7)}`;
     const monthName = (value) => new Date(value + '-15T12:00:00').toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
@@ -202,7 +202,14 @@
         showView();
         load();
     }
-    const rerender = () => { if (view === 'day' && last) render(last); if (view === 'month' && lastMonth) renderMonth(lastMonth); };
+    const rerender = () => {
+        if (view === 'day' && last) render(last);
+        if (view === 'month' && lastMonth) renderMonth(lastMonth);
+        if (view === 'cuts' && lastCuts) renderCuts(lastCuts);
+    };
+    // Panel y datos de cada pestaña
+    const panelOf = (v) => $({ day: 'scBody', month: 'scMonth', cuts: 'scCuts' }[v]);
+    const dataOf = (v) => ({ day: last, month: lastMonth, cuts: lastCuts }[v]);
 
     let last = null;
     function render(data) {
@@ -343,15 +350,82 @@
         $('scUpdated').textContent = data.is_today ? `Ventas hasta las ${updated}` : '';
     }
 
+    // Cortes 360: facturas 360 por tienda en cada corte semanal del mes; el corte en curso va marcado como en el día
+    let lastCuts = null;
+    function renderCuts(data) {
+        lastCuts = data;
+        root.classList.toggle('sc-short', unit !== 'full');
+        $('scCuts').classList.remove('loading');
+        options = data.options;
+        paintFilter();
+        const { total, cuts } = data;
+        const day = (value) => Number(value.slice(8, 10));
+        const range = (c) => `${day(c.from)} al ${day(c.to)}`;
+        const score = (n) => n.toLocaleString('es-CO', { maximumFractionDigits: 1 });
+        const running = cuts.find((c) => c.state === 'en curso');
+        const runningIndex = running ? cuts.indexOf(running) : -1;
+
+        $('scSubtitle').textContent = `${capital(monthName(data.month))}, cortes 360${data.clock ? ' hasta las ' + data.clock : ''}. Facturas con 3 pares o más y $200.000 o más.`;
+        $('cCurrentLabel').textContent = running ? 'Corte en curso' : 'Cortes del mes';
+        $('cCurrent').textContent = running ? `Corte ${running.number}` : `${cuts.length} cortes`;
+        $('cCurrentFoot').textContent = running
+            ? `Del ${range(running)} · ${score(total.cuts[runningIndex]?.score ?? 0)} de 360 hasta ahora`
+            : cuts.map((c) => `${c.number}: ${range(c)}`).join(' · ');
+        $('cScore').textContent = score(total.score);
+        $('cScoreFoot').textContent = 'Suma del valor 360 de las facturas';
+        $('cCount').textContent = total.count360.toLocaleString('es-CO');
+        $('cCountFoot').textContent = total.percent === null ? '' : `${pct(total.percent)} de las facturas`;
+        $('cInvoices').textContent = total.invoices.toLocaleString('es-CO');
+        $('cInvoicesFoot').textContent = 'Todas las tiendas mostradas';
+
+        const head = el('tr');
+        head.append(el('th', '', '#'), el('th', 'name', 'Tienda'));
+        head.children[0].style.textAlign = head.children[1].style.textAlign = 'left';
+        cuts.forEach((c) => {
+            const th = el('th', 'cut' + (c.state === 'pendiente' ? ' pending' : ''), `Corte ${c.number}`);
+            if (c.state === 'en curso') th.append(el('i', 'sc-live', 'En curso'));
+            th.append(el('small', '', `${range(c)} · ${c.days} días`));
+            head.append(th);
+        });
+        const totalHead = el('th', '', 'Total del mes');
+        totalHead.append(el('small', '', '360 · facturas'));
+        head.append(totalHead);
+        $('cHead').replaceChildren(head);
+
+        const line = (store, position) => {
+            const tr = el('tr', store.invoices === 0 ? 'muted' : '');
+            tr.append(el('td', '', position), el('td', 'name', store.name));
+            store.cuts.forEach((cell, i) => {
+                const td = el('td', 'cut' + (cuts[i].state === 'en curso' ? ' running' : ''));
+                if (!cell) { td.classList.add('pending'); td.textContent = '—'; td.title = 'Este corte todavía no empieza'; tr.append(td); return; }
+                td.append(el('strong', '', score(cell.score)));
+                td.append(el('small', '', `${cell.count360} de ${cell.invoices} facturas` + (cell.percent === null ? '' : ` · ${pct(cell.percent)}`)));
+                td.title = `${cell.count360} facturas 360 que suman ${score(cell.score)}, de ${cell.invoices} facturas`;
+                tr.append(td);
+            });
+            const sum = el('td', 'strong split');
+            sum.append(el('strong', '', score(store.score)), el('small', '', `${store.count360} de ${store.invoices}` + (store.percent === null ? '' : ` · ${pct(store.percent)}`)));
+            tr.append(sum);
+            return tr;
+        };
+        const rows = order === 'percent' ? [...data.stores].sort((a, b) => b.score - a.score || (b.percent ?? 0) - (a.percent ?? 0)) : data.stores;
+        $('cRows').replaceChildren(...rows.map((store, i) => line(store, i + 1)));
+        $('cFoot').replaceChildren(line(total, ''));
+        $('scCuts').hidden = false;
+
+        const updated = data.updated_at ? new Date(data.updated_at.replace(' ', 'T')).toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' }) : '';
+        message(data.complete ? '' : 'Algunos días de este mes se guardaron antes de que se calculara el 360: esos días no cuentan todavía.', data.complete ? '' : 'warn');
+        $('scUpdated').textContent = data.is_current && updated ? `Ventas hasta las ${updated}` : '';
+    }
+
     // Muestra una pestaña u otra; los controles del día solo sirven en la del día
     function showView() {
-        const isDay = view === 'day';
-        $('scTabDay').setAttribute('aria-selected', isDay);
-        $('scTabMonth').setAttribute('aria-selected', !isDay);
-        $('scBody').hidden = !isDay || !last;
-        $('scMonth').hidden = isDay || !lastMonth;
-        $('scCompareDay').hidden = !isDay;
-        $('scCompareMonth').hidden = isDay;
+        $('scTabDay').setAttribute('aria-selected', view === 'day');
+        $('scTabMonth').setAttribute('aria-selected', view === 'month');
+        $('scTabCuts').setAttribute('aria-selected', view === 'cuts');
+        ['day', 'month', 'cuts'].forEach((v) => { panelOf(v).hidden = view !== v || !dataOf(v); });
+        $('scCompareDay').hidden = view !== 'day';
+        $('scCompareMonth').hidden = view !== 'month';
     }
 
     // Cuenta regresiva visible: la página se actualiza sola, no hay que recargarla
@@ -399,7 +473,7 @@
         $('scNextIn').textContent = silent ? 'Actualizando…' : '';
         // Mientras llega otro día, lo que se ve es del anterior: se atenúa
         const isDay = view === 'day';
-        $(isDay ? 'scBody' : 'scMonth').classList.toggle('loading', !silent);
+        panelOf(view).classList.toggle('loading', !silent);
         const id = ++current;
         $('scNext').disabled = date.value >= today;
         let nextIn = null;
@@ -409,13 +483,15 @@
             const stores = selected.size ? '&stores=' + [...selected].join(',') : '';
             const url = isDay
                 ? root.dataset.url + '&date=' + encodeURIComponent(date.value) + (compare.value && compare.value !== date.value ? '&compare=' + encodeURIComponent(compare.value) : '') + stores
-                : root.dataset.accumulatedUrl + '&date=' + encodeURIComponent(date.value) + (base.value && base.value < viewed ? '&base=' + encodeURIComponent(base.value) : '') + stores;
+                : view === 'cuts'
+                    ? root.dataset.cutsUrl + '&date=' + encodeURIComponent(date.value) + stores
+                    : root.dataset.accumulatedUrl + '&date=' + encodeURIComponent(date.value) + (base.value && base.value < viewed ? '&base=' + encodeURIComponent(base.value) : '') + stores;
             const response = await fetch(url, { headers: { Accept: 'application/json' } });
             const data = await response.json();
             if (id !== current) return;
             if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : (data.errors ? Object.values(data.errors)[0][0] : data.message));
             nextIn = data.next_in;
-            isDay ? render(data) : renderMonth(data);
+            if (isDay) render(data); else if (view === 'cuts') renderCuts(data); else renderMonth(data);
             showView();
         } catch (e) {
             if (id !== current) return;
@@ -441,8 +517,8 @@
         const page = el('div', 'sc-shot' + (root.classList.contains('sc-short') ? ' sc-short' : ''));
         page.id = 'sc';
         const head = el('div', 'sc-shot-head');
-        const panel = $(view === 'day' ? 'scBody' : 'scMonth');
-        head.append(el('h1', '', view === 'day' ? 'Cumplimiento de ventas' : 'Cumplimiento acumulado del mes'), el('p', '', $('scSubtitle').textContent));
+        const panel = panelOf(view);
+        head.append(el('h1', '', { day: 'Cumplimiento de ventas', month: 'Cumplimiento acumulado del mes', cuts: 'Cortes 360' }[view]), el('p', '', $('scSubtitle').textContent));
         page.append(head, panel.querySelector('.sc-kpis').cloneNode(true), panel.querySelector('.sc-table-card').cloneNode(true));
 
         const frame = el('iframe');
@@ -479,7 +555,7 @@
 
     $('scCapture').addEventListener('click', async () => {
         const button = $('scCapture');
-        const shown = view === 'day' ? last : lastMonth;
+        const shown = dataOf(view);
         if (!shown || button.disabled) return;
         button.disabled = true;
         button.textContent = 'Creando…';
@@ -488,7 +564,7 @@
             const blob = await capture();
             const link = el('a');
             link.href = URL.createObjectURL(blob);
-            link.download = `cumplimiento_${view === 'day' ? 'ventas' : 'acumulado'}_${shown.date}${shown.is_today ? '_' + shown.clock.replace(':', '') : ''}.png`;
+            link.download = `cumplimiento_${{ day: 'ventas', month: 'acumulado', cuts: 'cortes_360' }[view]}_${shown.date}${shown.is_today && shown.clock ? '_' + shown.clock.replace(':', '') : ''}.png`;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 60000);
             // También queda copiada, para pegarla directo en el chat (si el navegador lo permite)
@@ -517,6 +593,7 @@
     });
     $('scTabDay').addEventListener('click', () => switchView('day'));
     $('scTabMonth').addEventListener('click', () => switchView('month'));
+    $('scTabCuts').addEventListener('click', () => switchView('cuts'));
     base.addEventListener('change', () => view === 'month' && load());
     $('scFilterButton').addEventListener('click', () => togglePanel($('scFilterPanel').hidden));
     $('scFilterSearch').addEventListener('input', paintFilter);
