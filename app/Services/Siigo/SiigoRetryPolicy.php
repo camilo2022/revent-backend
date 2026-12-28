@@ -63,7 +63,7 @@ class SiigoRetryPolicy
 
     /**
      * Reintentos para CONSULTAS (no para crear documentos) cuando Siigo no está disponible
-     * (502/503/504 "no healthy upstream" o sin conexión): 5 intentos con espera creciente (5, 10, 15, 20 s).
+     * (502/503/504 "no healthy upstream", "Inconveniente técnico" de los reportes o sin conexión): 5 intentos con espera creciente (5, 10, 15, 20 s).
      * Con $throw = false devuelve la respuesta fallida en vez de lanzar la excepción.
      */
     public function retryWhenUnavailable(PendingRequest $request, bool $throw = true): PendingRequest
@@ -85,7 +85,9 @@ class SiigoRetryPolicy
     public function isTransientFault(Response $response): bool
     {
         return in_array($response->status(), [502, 503, 504], true)
-            || ($response->status() === 400 && str_contains($response->body(), 'ConnectionString property has not been initialized'));
+            || ($response->status() === 400 && str_contains($response->body(), 'ConnectionString property has not been initialized'))
+            // Los reportes (acreport) a veces responden 500 "Inconveniente técnico..." y la misma consulta funciona a los segundos
+            || ($response->status() === 500 && str_contains($response->body(), 'Inconveniente técnico'));
     }
 
     /** Espera creciente al leer la orden recién creada: paso * número de intento. */

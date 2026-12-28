@@ -145,7 +145,10 @@ class SiigoTransferNTPdfService
 
     public function transfer_note_html(string $siigoToken, $acEntryId): ?string
     {
+        // Una vez más si Siigo responde 504 (sin servicio): corto, porque en un traslado masivo se repite por cada traslado
         $response = $this->client->services($siigoToken)
+            ->retry(2, 3000, fn (\Throwable $e) => $e instanceof \Illuminate\Http\Client\ConnectionException
+                || ($e instanceof \Illuminate\Http\Client\RequestException && app(\App\Services\Siigo\SiigoRetryPolicy::class)->isTransientFault($e->response)), false)
             ->get(self::HTML_VIEW_PATH, [
                 'ACEntryID' => $acEntryId,
                 'OverWrite' => 'true',

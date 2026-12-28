@@ -74,10 +74,11 @@ class SiigoSalesDocumentsService
             'Take' => 0,
         ];
 
-        $response = $this->client->services($token)
-            ->timeout(180)
-            ->asJson()
-            ->post(config('siigo.endpoints.services.acreport'), $body);
+        // Una consulta por centro de costo: si una falla pasajera (Siigo responde "Inconveniente técnico") tumbara el reporte, no saldría nunca
+        $response = app(SiigoRetryPolicy::class)->retryWhenUnavailable(
+            $this->client->services($token)->timeout(180)->asJson(),
+            false
+        )->post(config('siigo.endpoints.services.acreport'), $body);
 
         if (!$response->successful()) {
             throw new \Exception($response->body());
