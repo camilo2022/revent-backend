@@ -7,6 +7,8 @@ use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\FormulaCell;
 use OpenSpout\Common\Entity\Row;
 use OpenSpout\Common\Entity\Style\Style;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use OpenSpout\Writer\XLSX\Options;
 use OpenSpout\Writer\XLSX\Writer;
 
@@ -22,7 +24,8 @@ class XlsxStreamWriter
 
     public static function write(StreamsXlsx $export, string $path): void
     {
-        $writer = new Writer(new Options());
+        // Calibri 11, como el Excel anterior; los temporales de openspout van a storage, no a /tmp
+        $writer = new Writer(new Options(FALLBACK_STYLE: self::style(), tempFolder: self::tempFolder()));
         $writer->openToFile($path);
 
         try {
@@ -35,15 +38,47 @@ class XlsxStreamWriter
 
                 $styles = self::columnStyles($sheet->columnFormats());
 
-                $writer->addRow(Row::fromValues(array_map(fn ($heading) => (string) $heading, $sheet->headings())));
+                $writer->addRow(new Row(array_map(fn ($heading) => Cell::fromValue(self::normalize((string) $heading)), $sheet->headings())));
 
                 foreach ($sheet->generator() as $values) {
                     $writer->addRow(self::row(array_values($values), $styles));
                 }
             }
-        } finally {
-            $writer->close();
+        } catch (\Throwable $e) {
+            // Si falla a mitad no queda un archivo parcial, y un error al cerrar no tapa el original
+            try {
+                $writer->close();
+            } catch (\Throwable) {
+            }
+
+            @unlink($path);
+
+            throw $e;
         }
+
+        $writer->close();
+    }
+
+    private static function style(?string $format = null): Style
+    {
+        return new Style(fontSize: 11, fontName: 'Calibri', format: $format);
+    }
+
+    private static function tempFolder(): string
+    {
+        $folder = storage_path('app/private/tmp/openspout');
+
+        if (!is_dir($folder)) {
+            @mkdir($folder, 0775, true);
+        }
+
+        return is_dir($folder) ? $folder : sys_get_temp_dir();
+    }
+
+    /** Como PhpSpreadsheet: un texto que es un número (tallas, códigos, '360') se escribe como número. */
+    private static function normalize(mixed $value): mixed
+    {
+        return is_string($value) && DefaultValueBinder::dataTypeForValue($value) === DataType::TYPE_NUMERIC ? $value + 0 : $value;
     }
 
     /**
@@ -55,7 +90,7 @@ class XlsxStreamWriter
         $styles = [];
 
         foreach ($formats as $letter => $format) {
-            $styles[self::position($letter)] = (new Style())->withFormat($format === 'accounting' ? self::ACCOUNTING : $format);
+            $styles[self::position($letter)] = self::style($format);
         }
 
         return $styles;
@@ -80,21 +115,18 @@ class XlsxStreamWriter
         foreach ($values as $index => $value) {
             $style = $styles[$index] ?? null;
 
-            // Los hipervínculos de las facturas vienen como fórmula =HYPERLINK("url","texto"); se muestra el texto
+            // Los hipervínculos de las facturas vienen como fórmula =HYPERLINK("url","texto"); Excel la calcula al abrir
             if (is_string($value) && str_starts_with($value, '=HYPERLINK(')) {
-                $cells[] = new FormulaCell($value, self::hyperlinkText($value), $style);
+                $cells[] = new FormulaCell($value, null, $style);
 
                 continue;
             }
 
-            $cells[] = Cell::fromValue(is_string($value) || is_int($value) || is_float($value) || is_bool($value) ? $value : null, $style);
+            $value = is_scalar($value) ? self::normalize($value) : ($value instanceof \Stringable ? (string) $value : null);
+            $cells[] = Cell::fromValue($value, $style);
         }
 
         return new Row($cells);
     }
 
-    private static function hyperlinkText(string $formula): string
-    {
-        return preg_match('/^=HYPERLINK\(".*","(.*)"\)$/s', $formula, $found) ? $found[1] : '';
-    }
 }

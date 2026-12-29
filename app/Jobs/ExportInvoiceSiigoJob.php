@@ -44,7 +44,8 @@ class ExportInvoiceSiigoJob implements ShouldQueue
 
     public function handle(): void
     {
-        ini_set('memory_limit', '-1');
+        // Con tope: si algun dia el reporte crece de mas, falla solo este job y no el kernel matando a todo el worker
+        ini_set('memory_limit', '1536M');
 
         $siigo = new SiigoInventoryService();
         $token = $siigo->auth();

@@ -31,18 +31,18 @@ trait SendsExportMail
         $relative = 'tmp/exports/' . $filename;
         $local = Storage::disk('local');
 
-        // Guarda el Excel en la carpeta temporal. Los exportes grandes se escriben en streaming (fila a fila a disco):
-        // con PhpSpreadsheet cada celda queda en memoria y el reporte 360 de un mes llegó a 2 GB.
-        if ($export instanceof StreamsXlsx) {
-            $local->makeDirectory(dirname($relative));
-            XlsxStreamWriter::write($export, $local->path($relative));
-        } else {
-            Excel::store($export, $relative, 'local');
-        }
-
         $tempPath = $local->path($relative);
 
         try {
+            // Guarda el Excel en la carpeta temporal. Los exportes grandes se escriben en streaming (fila a fila a disco):
+            // con PhpSpreadsheet cada celda queda en memoria y el reporte 360 de un mes llegó a 2 GB.
+            if ($export instanceof StreamsXlsx) {
+                $local->makeDirectory(dirname($relative));
+                XlsxStreamWriter::write($export, $local->path($relative));
+            } else {
+                Excel::store($export, $relative, 'local');
+            }
+
             // Tamaño máximo para enviarlo adjunto (en bytes)
             $maxBytes = (int) config('siigo.exports.max_attachment_mb', 25) * 1024 * 1024;
             $mail = $this->mailClass();
