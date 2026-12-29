@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Contracts\StreamsXlsx;
 use Carbon\Carbon;
 use Generator;
 use Illuminate\Contracts\Support\Responsable;
@@ -16,7 +17,7 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class InvoiceSiigoExport extends DefaultValueBinder implements FromGenerator, Responsable, WithHeadings, WithTitle, WithCustomValueBinder, WithColumnFormatting
+class InvoiceSiigoExport extends DefaultValueBinder implements FromGenerator, Responsable, WithHeadings, WithTitle, WithCustomValueBinder, WithColumnFormatting, StreamsXlsx
 {
     use Exportable;
 
@@ -31,6 +32,11 @@ class InvoiceSiigoExport extends DefaultValueBinder implements FromGenerator, Re
         $this->cost_centers = $cost_centers;
         $this->invoices = $invoices;
         $this->documents = $documents;
+    }
+
+    public function streamSheets(): array
+    {
+        return [$this];
     }
 
     public function headings(): array

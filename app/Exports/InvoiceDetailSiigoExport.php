@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Contracts\StreamsXlsx;
 use Generator;
 use Illuminate\Contracts\Support\Responsable;
 use Maatwebsite\Excel\Concerns\Exportable;
@@ -11,7 +12,7 @@ use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 
-class InvoiceDetailSiigoExport implements FromGenerator, Responsable, WithHeadings, WithTitle, WithColumnFormatting
+class InvoiceDetailSiigoExport implements FromGenerator, Responsable, WithHeadings, WithTitle, WithColumnFormatting, StreamsXlsx
 {
     use Exportable;
 
@@ -32,6 +33,11 @@ class InvoiceDetailSiigoExport implements FromGenerator, Responsable, WithHeadin
         $this->purchases = $purchases;
         $this->products = $products;
         $this->stores = $stores;
+    }
+
+    public function streamSheets(): array
+    {
+        return [$this];
     }
 
     public function headings(): array

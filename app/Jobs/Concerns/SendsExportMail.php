@@ -2,6 +2,8 @@
 
 namespace App\Jobs\Concerns;
 
+use App\Exports\Contracts\StreamsXlsx;
+use App\Exports\Support\XlsxStreamWriter;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Maatwebsite\Excel\Facades\Excel;
@@ -29,8 +31,14 @@ trait SendsExportMail
         $relative = 'tmp/exports/' . $filename;
         $local = Storage::disk('local');
 
-        // Guarda el Excel en la carpeta temporal
-        Excel::store($export, $relative, 'local');
+        // Guarda el Excel en la carpeta temporal. Los exportes grandes se escriben en streaming (fila a fila a disco):
+        // con PhpSpreadsheet cada celda queda en memoria y el reporte 360 de un mes llegó a 2 GB.
+        if ($export instanceof StreamsXlsx) {
+            $local->makeDirectory(dirname($relative));
+            XlsxStreamWriter::write($export, $local->path($relative));
+        } else {
+            Excel::store($export, $relative, 'local');
+        }
 
         $tempPath = $local->path($relative);
 
