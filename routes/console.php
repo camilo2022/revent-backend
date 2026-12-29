@@ -10,7 +10,9 @@ Artisan::command('inspire', function () {
 
 Schedule::command('siigo:export-invoice-scheduled')->dailyAt('06:15');
 
-Schedule::command('siigo:export-invoice-360-scheduled')->dailyAt('06:30');
+// PAUSADO (29-dic-2026): el 360 arma todo el Excel en memoria y el kernel mató el worker por falta de RAM (OOM),
+// tumbando Supervisor y todas las colas. Reactivar cuando el exporte escriba en streaming.
+// Schedule::command('siigo:export-invoice-360-scheduled')->dailyAt('06:30');
 
 Schedule::command('siigo:export-purchase-scheduled')->dailyAt('06:45');
 
