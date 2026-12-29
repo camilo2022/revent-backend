@@ -301,7 +301,7 @@ class SalesComplianceTest extends TestCase
 
     // ------------------------------------------------------------------ Acumulado con la corrida de Único
 
-    public function test_unico_guarda_las_ventas_de_todas_las_tiendas_sin_cambiar_lo_que_envia(): void
+    public function test_unico_envia_facturas_y_notas_credito_y_guarda_las_ventas_de_todas_las_tiendas(): void
     {
         Mail::fake();
         $this->travelTo('2026-12-11 15:00:00');
@@ -334,9 +334,9 @@ class SalesComplianceTest extends TestCase
         $sent = [];
         $run(['created_start' => '2026-12-11 00:00:00']);
 
-        // A Único solo van las facturas de su centro comercial: la nota crédito, aunque sea de Único, ya no se envía
-        $this->assertSame(['FV-1'], array_column($sent, 'purchase_number'));
-        $this->assertSame([500], array_column($sent, 'purchase_total'));
+        // A Único van las facturas y las notas crédito (en negativo) de su centro comercial, no las de otras tiendas
+        $this->assertSame(['FV-1', 'NC-1'], array_column($sent, 'purchase_number'));
+        $this->assertSame([500, -100], array_column($sent, 'purchase_total'));
         // Al tablero, todas las tiendas con las notas crédito restadas
         $saved = Cache::store('array')->get('SIIGO:SALES:DAY:2026-12-11');
         $this->assertEquals([[51, 500.0], [3, 300.0], [51, -100.0]], array_map(fn ($m) => [$m[1], $m[2]], $saved['movements']));
