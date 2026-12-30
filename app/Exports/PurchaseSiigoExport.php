@@ -2,6 +2,7 @@
 
 namespace App\Exports;
 
+use App\Exports\Contracts\StreamsXlsx;
 use Generator;
 use Illuminate\Contracts\Support\Responsable;
 use Maatwebsite\Excel\Concerns\Exportable;
@@ -9,25 +10,26 @@ use Maatwebsite\Excel\Concerns\FromGenerator;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 
-class PurchaseSiigoExport implements FromGenerator, Responsable, WithHeadings, WithTitle
+class PurchaseSiigoExport implements FromGenerator, Responsable, WithHeadings, WithTitle, StreamsXlsx
 {
     use Exportable;
 
-    protected $token;
-    protected $cost_centers;
-    protected $purchases;
-    protected $products;
-    protected $stores;
-    protected $baseUrl;
+    public function __construct(
+        protected array $cost_centers,
+        protected array $purchases,
+        protected array $products,
+        protected array $stores
+    ) {
+    }
 
-    public function __construct($token, $cost_centers, $purchases, $products, $stores, $baseUrl)
+    public function streamSheets(): array
     {
-        $this->token = $token;
-        $this->cost_centers = $cost_centers;
-        $this->purchases = $purchases;
-        $this->products = $products;
-        $this->stores = $stores;
-        $this->baseUrl = $baseUrl;
+        return [$this];
+    }
+
+    public function columnFormats(): array
+    {
+        return [];
     }
 
     public function headings(): array
@@ -106,10 +108,11 @@ class PurchaseSiigoExport implements FromGenerator, Responsable, WithHeadings, W
                     'PROVEEDOR' => $provider,
                     'CATEGORIA' => $category,
                     'TALLA' => $size,
-                    'CANTIDAD' => $item['quantity'],
-                    'PRECIO' => $item['price'] ?? 0,
-                    'TOTAL' => $item['total'],
-                    'IMPUESTO' => collect($item['taxes'] ?? [])->sum('value'),
+                    // Los valores en cero van vacíos, como siempre han salido en este reporte
+                    'CANTIDAD' => $item['quantity'] ?: null,
+                    'PRECIO' => ($item['price'] ?? 0) ?: null,
+                    'TOTAL' => $item['total'] ?: null,
+                    'IMPUESTO' => collect($item['taxes'] ?? [])->sum('value') ?: null,
                     'BODEGA' => ($warehouse['code'] ?? '') . ' - ' . ($warehouse['name'] ?? ($warehouseData['name'] ?? '')),
                 ];
             }

@@ -106,6 +106,8 @@ return [
     */
     'exports' => [
         'max_attachment_mb' => (int) env('SIIGO_EXPORT_MAX_ATTACHMENT_MB', 25),
+        // Páginas que se piden a Siigo al mismo tiempo en los reportes rápidos de inventario y compras.
+        'pool' => 8,
     ],
 
     /*

@@ -88,7 +88,7 @@ class SiigoInventoryService
         return $purchases;
     }
 
-    private function processPurchase(array $results, array &$purchases): void
+    public function processPurchase(array $results, array &$purchases): void
     {
         foreach ($results as $invoice) {
             foreach ($invoice['items'] ?? [] as $item) {

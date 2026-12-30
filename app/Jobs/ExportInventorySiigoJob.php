@@ -10,6 +10,7 @@ use Illuminate\Queue\SerializesModels;
 use App\Exports\InventorySiigoExport;
 use App\Jobs\Concerns\SendsExportMail;
 use App\Mail\ExportInventorySiigoMail;
+use App\Services\Siigo\SiigoExportDataService;
 use App\Services\Siigo\SiigoTransferEntriesService;
 use App\Services\SiigoInventoryService;
 
@@ -28,26 +29,15 @@ class ExportInventorySiigoJob implements ShouldQueue
 
     public function handle(): void
     {
-        $siigo = new SiigoInventoryService();
+        $name = $this->filters['positive'] ? 'inventarios_con_ingreso' : 'inventarios_por_ingreso';
 
-        $name = $this->filters['positive'] ? "inventarios_con_ingreso" : "inventarios_por_ingreso";
-        $filename = $this->exportFilename($name, 'Ymd_His');
+        $data = app(SiigoExportDataService::class)->inventory($this->filters);
+        $stores = (new SiigoInventoryService())->stores();
 
-        $token = $siigo->auth();
-
-        $purchases = $siigo->getPurchases($token, $this->filters);
-
-        $stores = $siigo->stores();
-
-        $this->storeAndNotify(new InventorySiigoExport(
-                $name,
-                $token,
-                $purchases,
-                $stores,
-                $this->filters,
-                config('siigo.urls.api'),
-                $this->transferDates($stores)
-            ), $filename);
+        $this->storeAndNotify(
+            new InventorySiigoExport($name, $data['purchases'], $stores, $this->filters, $this->transferDates($stores), $data['products']),
+            $this->exportFilename($name, 'Ymd_His')
+        );
     }
 
     /** Fechas de ingreso por traslado por bodega (de la caché que actualiza siigo:warm-transfer-dates). */

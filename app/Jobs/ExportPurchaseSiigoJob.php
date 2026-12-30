@@ -6,7 +6,7 @@ use App\Exports\PurchaseSiigoExport;
 use App\Jobs\Concerns\LoadsSiigoCatalogs;
 use App\Jobs\Concerns\SendsExportMail;
 use App\Mail\ExportPurchaseSiigoMail;
-use App\Services\SiigoInventoryService;
+use App\Services\Siigo\SiigoExportDataService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -28,43 +28,18 @@ class ExportPurchaseSiigoJob implements ShouldQueue
 
     public function handle(): void
     {
-        $siigo = new SiigoInventoryService();
-        $token = $siigo->auth();
+        $data = app(SiigoExportDataService::class);
+        $token = $this->siigoClient()->token();
 
         $costCenters = $this->loadCostCenters($token);
-        $purchases = $this->loadPurchases($token, $this->filters);
+        $purchases = $data->purchases($token, $this->filters['created_start'] ?? null, $this->filters['created_end'] ?? null);
+        $products = array_column($data->products($token), 'additional_fields', 'code');
 
-        $products = $siigo->getProducts($token, $this->filters);
-
-        $filename = $this->exportFilename('compras');
-
-        $this->storeAndNotify(new PurchaseSiigoExport($token, $costCenters, $purchases, $products, $this->stores(), config('siigo.urls.api')), $filename);
+        $this->storeAndNotify(new PurchaseSiigoExport($costCenters, $purchases, $products, $this->stores()), $this->exportFilename('compras'));
     }
 
     protected function mailClass(): string
     {
         return ExportPurchaseSiigoMail::class;
-    }
-
-    /** Compras del rango pedido (se descartan las que la API devuelve fuera de él). */
-    private function loadPurchases(string $token, array $filters): array
-    {
-        $createdStart = isset($filters['created_start']) ? new \DateTime($filters['created_start']) : null;
-        $createdEnd = isset($filters['created_end']) ? new \DateTime($filters['created_end']) : null;
-
-        $purchases = [];
-
-        foreach ($this->loadListing(config('siigo.endpoints.api.purchases'), $token, $filters) as $item) {
-            $itemDate = new \DateTime($item['date']);
-
-            $withinRange = (!$createdStart || $itemDate >= $createdStart)
-                && (!$createdEnd || $itemDate <= $createdEnd);
-
-            if ($withinRange) {
-                $purchases[] = $item;
-            }
-        }
-
-        return $purchases;
     }
 }
