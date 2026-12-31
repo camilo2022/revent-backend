@@ -7,6 +7,7 @@ use App\Jobs\Concerns\LoadsSiigoCatalogs;
 use App\Jobs\Concerns\SendsExportMail;
 use App\Mail\ExportPurchaseSiigoMail;
 use App\Services\Siigo\SiigoExportDataService;
+use App\Services\Siigo\SiigoInvoiceDocumentsCache;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,7 +34,15 @@ class ExportPurchaseSiigoJob implements ShouldQueue
 
         $costCenters = $this->loadCostCenters($token);
         $purchases = $data->purchases($token, $this->filters['created_start'] ?? null, $this->filters['created_end'] ?? null);
-        $products = array_column($data->products($token), 'additional_fields', 'code');
+
+        // Sirve la descarga de productos de otro reporte de hace menos de una hora, si tiene todos los de estas compras
+        $catalog = fn (int $minutes) => app(SiigoInvoiceDocumentsCache::class)->catalog('products', fn () => $data->productModels($token), $minutes);
+        $products = $catalog(SiigoInvoiceDocumentsCache::SHARED_MINUTES);
+        $codes = array_filter(array_merge(...array_map(fn ($purchase) => array_column($purchase['items'] ?? [], 'code'), $purchases)));
+
+        if (array_diff_key(array_flip($codes), $products)) {
+            $products = $catalog(0);
+        }
 
         $this->storeAndNotify(new PurchaseSiigoExport($costCenters, $purchases, $products, $this->stores()), $this->exportFilename('compras'));
     }

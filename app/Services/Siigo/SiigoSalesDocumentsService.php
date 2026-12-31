@@ -5,7 +5,7 @@ namespace App\Services\Siigo;
 use Carbon\Carbon;
 
 /**
- * Documentos de venta por centro de costo (reporte 5430 de Siigo): nombre del cliente,
+ * Documentos de venta de todos los centros de costo (reporte 5430 de Siigo): nombre del cliente,
  * fecha y hora exacta de cada factura y su enlace en Siigo Nube. La API pública no entrega
  * esos datos, por eso la hoja 360 los toma de este reporte.
  */
@@ -15,21 +15,17 @@ class SiigoSalesDocumentsService
     {
     }
 
-    /**
-     * @param array<int|string,array{name:string}> $costCenters centros de costo indexados por id
-     * @return array<string,array{url:string,date:string,name:string}> indexado por nombre del documento (ej. FV-1-123)
-     */
-    public function byCostCenter(string $token, array $costCenters, string $createdStart, string $createdEnd): array
+    /** Días por consulta: con todos los centros de costo a la vez Siigo responde una semana, pero no el mes completo. */
+    private const DAYS = 7;
+
+    /** @return array<string,array{url:string,date:string,name:string}> indexado por nombre del documento (ej. FV-1-123) */
+    public function between(string $token, string $start, string $end): array
     {
-        $dateFrom = Carbon::parse($createdStart)->format('Ymd');
-        $dateTo = Carbon::parse($createdEnd)->format('Ymd');
-
         $documents = [];
+        $last = Carbon::parse($end)->startOfDay();
 
-        foreach ($costCenters as $costCenterId => $costCenter) {
-            $data = $this->fetch($token, (int) $costCenterId, $costCenter['name'], $dateFrom, $dateTo);
-
-            foreach ($data as $item) {
+        for ($from = Carbon::parse($start)->startOfDay(); $from->lte($last); $from->addDays(self::DAYS)) {
+            foreach ($this->range($token, $from->copy(), $from->copy()->addDays(self::DAYS - 1)->min($last)) as $item) {
                 $documents[$item['DocName']] = [
                     'url' => SiigoLinks::salesInvoice($item['ACEntryID']),
                     'date' => $item['DocDate'],
@@ -41,7 +37,23 @@ class SiigoSalesDocumentsService
         return $documents;
     }
 
-    private function fetch(string $token, int $costCenterId, string $costCenterName, string $dateFrom, string $dateTo): array
+    /** Si Siigo no puede con el rango (semanas de mucha venta), se pide por mitades hasta llegar a un solo día. */
+    private function range(string $token, Carbon $from, Carbon $to): array
+    {
+        try {
+            return $this->fetch($token, $from->format('Ymd'), $to->format('Ymd'));
+        } catch (\Throwable $e) {
+            if ($from->isSameDay($to)) {
+                throw $e;
+            }
+
+            $middle = $from->copy()->addDays(intdiv((int) $from->diffInDays($to), 2));
+
+            return array_merge($this->range($token, $from, $middle), $this->range($token, $middle->copy()->addDay(), $to));
+        }
+    }
+
+    private function fetch(string $token, string $dateFrom, string $dateTo): array
     {
         $filter = base64_encode(json_encode([
             ['Field' => 'AccountID', 'Value' => []],
@@ -51,14 +63,12 @@ class SiigoSalesDocumentsService
             ['Field' => 'Currency', 'Value' => ['ALL']],
         ], JSON_UNESCAPED_UNICODE));
 
-        $condition = base64_encode(base64_encode(" AND ED.CostCenterCode = {$costCenterId}"));
-
         $params = json_encode([
             'IncludeRetICAAndRetIVA' => '1',
-            'Title' => base64_encode($costCenterName),
+            'Title' => base64_encode('Todos'),
             'Filter' => $filter,
             'LngTitle' => '28848',
-            'Condition' => $condition,
+            'Condition' => '',
             'TabID' => '1636',
         ], JSON_UNESCAPED_UNICODE);
 
@@ -74,7 +84,7 @@ class SiigoSalesDocumentsService
             'Take' => 0,
         ];
 
-        // Una consulta por centro de costo: si una falla pasajera (Siigo responde "Inconveniente técnico") tumbara el reporte, no saldría nunca
+        // Si una falla pasajera (Siigo responde "Inconveniente técnico") tumbara el reporte, no saldría nunca
         $response = app(SiigoRetryPolicy::class)->retryWhenUnavailable(
             $this->client->services($token)->timeout(180)->asJson(),
             false

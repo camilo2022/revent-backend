@@ -106,7 +106,7 @@ class InvoiceDocumentsCacheTest extends TestCase
         $cache->catalog('products', $fetch);
         $this->assertSame(1, $calls);
 
-        $cache->catalog('products', $fetch, true);
+        $cache->catalog('products', $fetch, 0);
         $this->assertSame(2, $calls);
 
         $this->travel(25)->hours();

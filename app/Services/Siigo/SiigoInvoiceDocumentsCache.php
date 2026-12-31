@@ -19,6 +19,9 @@ class SiigoInvoiceDocumentsCache
     private const DIR = 'siigo/facturas';
     public const TYPES = ['invoices', 'credit_notes'];
 
+    /** Los reportes programados de la mañana salen seguidos: usan la misma descarga de compras y productos si es de hace menos de una hora. */
+    public const SHARED_MINUTES = 60;
+
     public function __construct(private SiigoClient $client)
     {
     }
@@ -65,14 +68,14 @@ class SiigoInvoiceDocumentsCache
 
     /**
      * Un listado completo (compras o productos): se reutiliza el guardado si tiene menos de las horas configuradas;
-     * con $refresh, o si no hay, se consulta y se guarda.
+     * si no hay, se consulta y se guarda. Con $minutes se cambia ese tiempo (0 = consultar siempre).
      */
-    public function catalog(string $name, callable $fetch, bool $refresh = false): array
+    public function catalog(string $name, callable $fetch, ?int $minutes = null): array
     {
         $path = self::DIR . "/catalogos/{$name}.json.gz";
-        $hours = (int) config('siigo.invoices.catalog_cache_hours', 12);
+        $minutes ??= 60 * (int) config('siigo.invoices.catalog_cache_hours', 12);
 
-        if (!$refresh && ($saved = $this->load($path)) && Carbon::parse($saved['saved_at'])->gt(now()->subHours($hours))) {
+        if ($minutes > 0 && ($saved = $this->load($path)) && Carbon::parse($saved['saved_at'])->gt(now()->subMinutes($minutes))) {
             return $saved['data'];
         }
 

@@ -8,16 +8,15 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('siigo:export-invoice-scheduled')->dailyAt('06:15');
-
-Schedule::command('siigo:export-invoice-360-scheduled')->dailyAt('06:30');
-
-Schedule::command('siigo:export-purchase-scheduled')->dailyAt('06:45');
+// Reportes de la mañana: entran a la cola desde las 6:00 con un minuto de diferencia y salen en este orden, uno detrás de otro.
+// Facturas va primero porque descarga las compras y los productos que después usan el 360 y compras.
+Schedule::command('siigo:export-invoice-scheduled')->dailyAt('06:00');
+Schedule::command('siigo:export-invoice-360-scheduled')->dailyAt('06:01');
+Schedule::command('siigo:export-purchase-scheduled')->dailyAt('06:02');
+Schedule::command('siigo:export-inventory-scheduled')->dailyAt('06:03');
 
 // Fechas de ingreso por traslado del reporte de inventario: se actualizan antes de generarlo.
 Schedule::command('siigo:warm-transfer-dates')->dailyAt('03:30');
-
-Schedule::command('siigo:export-inventory-scheduled')->dailyAt('07:00');
 
 // Cada hora de 8 a. m. a 11 p. m. El límite va a las 23:30 porque el cron arranca unos segundos después de la hora en punto:
 // con 23:00 exactas la corrida de las 11 no saldría.

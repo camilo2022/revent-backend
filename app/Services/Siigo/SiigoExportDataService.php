@@ -84,6 +84,22 @@ class SiigoExportDataService
         return array_values($products);
     }
 
+    /** Modelo de cada producto: [código => ['model' => ...]]. */
+    public function productModels(string $token): array
+    {
+        $models = [];
+
+        foreach ($this->pages(config('siigo.endpoints.api.products'), $token) as $results) {
+            foreach ($results as $product) {
+                if (isset($product['code'])) {
+                    $models[$product['code']] = ['model' => $product['additional_fields']['model'] ?? null];
+                }
+            }
+        }
+
+        return $models;
+    }
+
     /**
      * Compras con fecha dentro del rango. Siigo no filtra por fecha, pero las entrega de la última creada a la primera:
      * se deja de leer al llegar a las creadas un mes antes del rango (margen para las que se hicieron con fecha futura).

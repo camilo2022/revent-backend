@@ -7,9 +7,9 @@ use App\Exports\InvoiceSiigoMultiSheetExport;
 use App\Jobs\Concerns\LoadsSiigoCatalogs;
 use App\Jobs\Concerns\SendsExportMail;
 use App\Mail\ExportInvoiceSiigoMail;
+use App\Services\Siigo\SiigoExportDataService;
 use App\Services\Siigo\SiigoInvoiceDocumentsCache;
 use App\Services\Siigo\SiigoSalesDocumentsService;
-use App\Services\SiigoInventoryService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -47,8 +47,7 @@ class ExportInvoiceSiigoJob implements ShouldQueue
         // Con tope: si algun dia el reporte crece de mas, falla solo este job y no el kernel matando a todo el worker
         ini_set('memory_limit', '1536M');
 
-        $siigo = new SiigoInventoryService();
-        $token = $siigo->auth();
+        $token = $this->siigoClient()->token();
 
         $sellers = $this->loadSellers($token, $this->filters);
         $costCenters = $this->loadCostCenters($token);
@@ -60,18 +59,14 @@ class ExportInvoiceSiigoJob implements ShouldQueue
         $invoices = $cache->documents('invoices', $start, $end, $token, $refresh);
         $creditNotes = $cache->documents('credit_notes', $start, $end, $token, $refresh);
 
-        // Los envíos programados traen siempre compras y productos al día
-        $refreshCatalogs = $refresh || !empty($this->filters['refresh_catalogs']);
-        $purchases = $cache->catalog('purchases', fn () => $siigo->getPurchases($token, $this->filters), $refreshCatalogs);
-        $products = $cache->catalog('products', fn () => $siigo->getProducts($token, $this->filters), $refreshCatalogs);
+        // Los envíos programados traen compras y productos al día (los descarga el primero de la mañana)
+        $minutes = !empty($this->filters['refresh_catalogs']) ? SiigoInvoiceDocumentsCache::SHARED_MINUTES : ($refresh ? 0 : null);
+        $data = app(SiigoExportDataService::class);
+        $purchases = $cache->catalog('purchases', fn () => $data->purchaseDates($token), $minutes);
+        $products = $cache->catalog('products', fn () => $data->productModels($token), $minutes);
 
         if ($this->includes360()) {
-            $documents = app(SiigoSalesDocumentsService::class)->byCostCenter(
-                $token,
-                $costCenters,
-                $this->filters['created_start'],
-                $this->filters['created_end']
-            );
+            $documents = app(SiigoSalesDocumentsService::class)->between($token, $start, $end);
 
             $export = new InvoiceSiigoMultiSheetExport(
                 $sellers,
