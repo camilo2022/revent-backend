@@ -38,7 +38,9 @@ class ExportPurchaseSiigoJob implements ShouldQueue
         // Sirve la descarga de productos de otro reporte de hace menos de una hora, si tiene todos los de estas compras
         $catalog = fn (int $minutes) => app(SiigoInvoiceDocumentsCache::class)->catalog('products', fn () => $data->productModels($token), $minutes);
         $products = $catalog(SiigoInvoiceDocumentsCache::SHARED_MINUTES);
-        $codes = array_filter(array_merge(...array_map(fn ($purchase) => array_column($purchase['items'] ?? [], 'code'), $purchases)));
+        // Las compras también traen cuentas contables (fletes, energía...), que no están en productos
+        $items = array_filter(array_merge(...array_map(fn ($purchase) => $purchase['items'] ?? [], $purchases)), fn ($item) => ($item['type'] ?? 'Product') === 'Product');
+        $codes = array_filter(array_column($items, 'code'));
 
         if (array_diff_key(array_flip($codes), $products)) {
             $products = $catalog(0);

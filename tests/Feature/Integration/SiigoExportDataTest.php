@@ -108,7 +108,7 @@ class SiigoExportDataTest extends TestCase
         Http::fake([
             '*/v1/products*' => $page([['id' => 'a', 'code' => 'P1', 'additional_fields' => ['model' => 'PLANA']]]),
             '*/v1/purchases*' => function () use ($page, $item, &$purchaseCode) {
-                return $page([['id' => 'c', 'date' => '2026-12-05', 'name' => 'FC-1', 'cost_center' => 9, 'metadata' => ['created' => '2026-12-05'], 'items' => [['code' => $purchaseCode] + $item]]]);
+                return $page([['id' => 'c', 'date' => '2026-12-05', 'name' => 'FC-1', 'cost_center' => 9, 'metadata' => ['created' => '2026-12-05'], 'items' => [['code' => $purchaseCode, 'type' => 'Product'] + $item, ['code' => '52353001', 'type' => 'Account', 'description' => 'Energía', 'warehouse' => null] + $item]]]);
             },
             '*/v1/invoices*' => $page([['id' => 'f', 'name' => 'FV-1-1', 'prefix' => 'A', 'number' => 1, 'date' => '2026-12-28', 'cost_center' => 9, 'seller' => 7, 'total' => 10, 'metadata' => ['created' => '2026-12-28T10:00:00'], 'items' => [$item], 'payments' => []]]),
             '*/v1/credit-notes*' => $page([]),
