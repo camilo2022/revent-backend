@@ -7,7 +7,7 @@
 @endpush
 
 @section('content')
-<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-accumulated-url="{{ $accumulatedUrl }}" data-cuts-url="{{ $cutsUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
+<div class="sc-wrap" id="sc" data-url="{{ $dataUrl }}" data-accumulated-url="{{ $accumulatedUrl }}" data-cuts-url="{{ $cutsUrl }}" data-visitors-url="{{ $visitorsUrl }}" data-refresh="{{ $refreshMinutes }}" data-today="{{ $today }}">
 
     <div class="sc-head">
         <div>
@@ -71,6 +71,7 @@
             <div class="sc-card"><div class="sc-label">Venta total</div><div class="sc-value" id="kTotal"></div><div class="sc-foot" id="kBudget"></div></div>
             <div class="sc-card"><div class="sc-label" id="kWeekLabel"></div><div class="sc-value" id="kWeek"></div><div class="sc-foot" id="kDifference"></div></div>
             <div class="sc-card"><div class="sc-label">Ticket promedio</div><div class="sc-value" id="kTicket"></div><div class="sc-foot" id="kInvoices"></div></div>
+            <div class="sc-card" id="kVisitorsCard" hidden><div class="sc-label">Conversión</div><div class="sc-value" id="kConversion"></div><div class="sc-foot" id="kVisitors"></div></div>
         </div>
 
         <div class="sc-card sc-guide">

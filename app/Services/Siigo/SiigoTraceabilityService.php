@@ -27,6 +27,14 @@ class SiigoTraceabilityService
      */
     public function movements(string $token, int $warehouseId, string $startDate, array $warehouses, ?array $accountGroups = null): array
     {
+        $body = $this->movementsBody($warehouseId, $startDate, $warehouses, $accountGroups);
+
+        return $this->reports->table($body, 'Error consultando movimientos de productos: ', $token) ?? [];
+    }
+
+    /** Cuerpo de esa consulta, para pedir varias bodegas en paralelo con Http::pool. */
+    public function movementsBody(int $warehouseId, string $startDate, array $warehouses, ?array $accountGroups = null): array
+    {
         $now = Carbon::now();
         $start = Carbon::parse($startDate);
 
@@ -121,7 +129,7 @@ class SiigoTraceabilityService
             ],
         ];
 
-        $body = [
+        return [
             'Id' => 5412,
             'Skip' => 0,
             'Take' => 0,
@@ -136,7 +144,5 @@ class SiigoTraceabilityService
             'GridOrderCriteria' => null,
             'AddOns' => [],
         ];
-
-        return $this->reports->table($body, 'Error consultando movimientos de productos: ', $token) ?? [];
     }
 }

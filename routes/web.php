@@ -20,6 +20,9 @@ use App\Http\Controllers\Integration\EffiSyncSiigoController;
 use App\Http\Controllers\Integration\SalesBudgetSiigoController;
 use App\Http\Controllers\Integration\SalesComplianceSiigoController;
 use App\Http\Controllers\Integration\SalesComparisonSiigoController;
+use App\Http\Controllers\Integration\PendingTransfersSiigoController;
+use App\Http\Controllers\Integration\ConversionController;
+use App\Http\Controllers\Integration\SalesInventorySiigoController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -118,12 +121,31 @@ Route::get('/siigo/sales_compliance', [SalesComplianceSiigoController::class, 's
 Route::get('/siigo/sales_compliance/data', [SalesComplianceSiigoController::class, 'sales_compliance_data'])->middleware('signed:date,stores,compare')->name('siigo.sales_compliance_data');
 Route::get('/siigo/sales_compliance/accumulated', [SalesComplianceSiigoController::class, 'sales_compliance_accumulated'])->middleware('signed:date,stores,base')->name('siigo.sales_compliance_accumulated');
 Route::get('/siigo/sales_compliance/cuts', [SalesComplianceSiigoController::class, 'sales_compliance_cuts'])->middleware('signed:date,stores')->name('siigo.sales_compliance_cuts');
+Route::get('/siigo/sales_compliance/visitors', [SalesComplianceSiigoController::class, 'sales_compliance_visitors'])->middleware('signed:date')->name('siigo.sales_compliance_visitors');
 
 // Comparativo de ventas por tienda (mes al corte frente al mes anterior y al año pasado): solo con enlace firmado de 24 horas
 Route::get('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_access'])->name('siigo.sales_comparison_access');
 Route::post('/siigo/sales_comparison/access', [SalesComparisonSiigoController::class, 'sales_comparison_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_comparison_send_access_link');
 Route::get('/siigo/sales_comparison', [SalesComparisonSiigoController::class, 'sales_comparison'])->middleware('signed')->name('siigo.sales_comparison');
 Route::get('/siigo/sales_comparison/data', [SalesComparisonSiigoController::class, 'sales_comparison_data'])->middleware('signed:month,base,cut')->name('siigo.sales_comparison_data');
+
+// Traslados por recepcionar (notas en tránsito con unidades pendientes): solo con enlace firmado de 24 horas
+Route::get('/siigo/pending_transfers/access', [PendingTransfersSiigoController::class, 'pending_transfers_access'])->name('siigo.pending_transfers_access');
+Route::post('/siigo/pending_transfers/access', [PendingTransfersSiigoController::class, 'pending_transfers_send_access_link'])->middleware('throttle:5,1')->name('siigo.pending_transfers_send_access_link');
+Route::get('/siigo/pending_transfers', [PendingTransfersSiigoController::class, 'pending_transfers'])->middleware('signed')->name('siigo.pending_transfers');
+Route::get('/siigo/pending_transfers/data', [PendingTransfersSiigoController::class, 'pending_transfers_data'])->middleware('signed:refresh')->name('siigo.pending_transfers_data');
+
+// Ventas contra inventario por tienda (cuánto se debería tener de cada categoría y talla según lo que se vende): solo con enlace firmado de 24 horas
+Route::get('/siigo/sales_inventory/access', [SalesInventorySiigoController::class, 'sales_inventory_access'])->name('siigo.sales_inventory_access');
+Route::post('/siigo/sales_inventory/access', [SalesInventorySiigoController::class, 'sales_inventory_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_inventory_send_access_link');
+Route::get('/siigo/sales_inventory', [SalesInventorySiigoController::class, 'sales_inventory'])->middleware('signed')->name('siigo.sales_inventory');
+Route::get('/siigo/sales_inventory/data', [SalesInventorySiigoController::class, 'sales_inventory_data'])->middleware('signed:store,days,refresh')->name('siigo.sales_inventory_data');
+
+// Conversión por hora y tienda (facturas de Siigo ÷ grupos que entran según AlterVision): solo con enlace firmado de 24 horas
+Route::get('/siigo/conversion/access', [ConversionController::class, 'conversion_access'])->name('siigo.conversion_access');
+Route::post('/siigo/conversion/access', [ConversionController::class, 'conversion_send_access_link'])->middleware('throttle:5,1')->name('siigo.conversion_send_access_link');
+Route::get('/siigo/conversion', [ConversionController::class, 'conversion'])->middleware('signed')->name('siigo.conversion');
+Route::get('/siigo/conversion/data', [ConversionController::class, 'conversion_data'])->middleware('signed:date')->name('siigo.conversion_data');
 
 Route::get('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_access'])->name('siigo.sales_budget_access');
 Route::post('/siigo/sales_budget/access', [SalesBudgetSiigoController::class, 'sales_budget_send_access_link'])->middleware('throttle:5,1')->name('siigo.sales_budget_send_access_link');

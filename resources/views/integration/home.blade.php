@@ -89,6 +89,8 @@
         .icon-cumplimiento { background: #15803d; }
         .icon-presupuesto { background: #b45309; }
         .icon-traslado-recepcion { background: #a21caf; }
+        .icon-traslado-pendiente { background: #be123c; }
+        .icon-ventas-inventario { background: #334155; }
 
         .report-body {
             flex: 1;
@@ -143,6 +145,8 @@
         .report-card:has(.icon-cumplimiento) .report-action { color: #15803d; }
         .report-card:has(.icon-presupuesto) .report-action { color: #b45309; }
         .report-card:has(.icon-traslado-recepcion) .report-action { color: #a21caf; }
+        .report-card:has(.icon-traslado-pendiente) .report-action { color: #be123c; }
+        .report-card:has(.icon-ventas-inventario) .report-action { color: #334155; }
 
         .report-action svg {
             width: 14px;
@@ -480,12 +484,33 @@
                 </svg>
             </div>
             <div class="report-body">
-                <div class="report-title">Traslados por Recepcionar</div>
+                <div class="report-title">Recepción de Traslados</div>
                 <div class="report-desc">Busca una nota de traslado en tránsito, revisa lo disponible y aprueba las unidades recibidas para crear el traslado a la bodega final.</div>
             </div>
             <div class="report-footer">
                 <span class="report-action">
                     Recepcionar traslado
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </span>
+            </div>
+        </a>
+
+        <a href="{{ route('siigo.pending_transfers_access') }}" class="report-card">
+            <div class="report-icon icon-traslado-pendiente">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 21H4a1 1 0 0 1-1-1V8l3-5h12l3 5v3"/>
+                    <path d="M3 8h18"/>
+                    <circle cx="17.5" cy="17.5" r="4.5"/>
+                    <path d="M17.5 15.5v2l1.5 1"/>
+                </svg>
+            </div>
+            <div class="report-body">
+                <div class="report-title">Traslados por Recepcionar</div>
+                <div class="report-desc">Consulta qué notas de traslado en tránsito siguen sin recibir, del todo o en parte, y cuántas unidades faltan.</div>
+            </div>
+            <div class="report-footer">
+                <span class="report-action">
+                    Ver pendientes
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </span>
             </div>
@@ -547,6 +572,28 @@
             <div class="report-footer">
                 <span class="report-action">
                     Ver comparativo
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                </span>
+            </div>
+        </a>
+
+        <a href="{{ route('siigo.sales_inventory_access') }}" class="report-card">
+            <div class="report-icon icon-ventas-inventario">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 3v18"/>
+                    <path d="M7 21h10"/>
+                    <path d="M4 6h16"/>
+                    <path d="M5 6l-3 7a3 3 0 0 0 6 0z"/>
+                    <path d="M19 6l-3 7a3 3 0 0 0 6 0z"/>
+                </svg>
+            </div>
+            <div class="report-body">
+                <div class="report-title">Inventario vs. Ventas</div>
+                <div class="report-desc">Mira cuánto deberías tener de cada categoría y talla según lo que vende cada tienda, frente a lo que tienes.</div>
+            </div>
+            <div class="report-footer">
+                <span class="report-action">
+                    Ver tablero
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
                 </span>
             </div>

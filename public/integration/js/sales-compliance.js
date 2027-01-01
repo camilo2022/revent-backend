@@ -121,7 +121,48 @@
         const perTicket = el('td', 'sc-d', units(store.units_per_ticket));
         if (store.units_per_ticket !== null && store.units_per_ticket !== undefined) { invoices.append(el('small', '', `${units(store.units_per_ticket)} prod.`)); perTicket.title = `${units(store.units_per_ticket)} productos por factura, en promedio`; }
         tr.append(sale, budget, gap, percent, invoices, ticket, perTicket);
+        if (visitors && visitors.date === data.date) {
+            const cells = visitorCells(store, data);
+            invoices.after(...cells);
+            if (!cells[0].classList.contains('none')) invoices.append(el('small', 'sc-m', `De ${cells[0].firstChild.textContent}`), el('small', 'sc-m', `compró el ${cells[3].textContent}`));
+        }
         return tr;
+    }
+
+    // Personas que entraron según AlterVision. Se piden aparte del cumplimiento: si no llegan, el tablero queda como siempre
+    let visitors = null; // { date, stores: { bodega: { people, groups } } }
+    const count = (n) => n.toLocaleString('es-CO');
+    // Como en el panel de AlterVision: facturas ÷ grupos (una familia que compra junta es una sola oportunidad de venta)
+    const conversion = (invoices, groups) => (groups > 0 ? pct(invoices / groups * 100) : '—');
+    async function loadVisitors(day) {
+        if (!root.dataset.visitorsUrl) return;
+        try {
+            const response = await fetch(root.dataset.visitorsUrl + '&date=' + encodeURIComponent(day), { headers: { Accept: 'application/json' } });
+            if (!response.ok) return;
+            const data = await response.json();
+            if (day !== date.value) return;
+            visitors = data;
+            if (view === 'day' && last && last.date === day) render(last);
+        } catch (e) { /* sin visitas: el cumplimiento se ve igual */ }
+    }
+
+    // Las tiendas con contador que se están viendo; las otras no entran en la conversión del total
+    function visitorsTotal(stores) {
+        const counted = stores.filter((store) => visitors.stores[store.id]);
+        const sum = (value) => counted.reduce((total, store) => total + value(store), 0);
+        return { people: sum((store) => visitors.stores[store.id].people), groups: sum((store) => visitors.stores[store.id].groups), invoices: sum((store) => store.invoices) };
+    }
+
+    function visitorCells(store, data) {
+        const own = store.id === undefined ? visitorsTotal(data.stores) : { invoices: store.invoices, ...visitors.stores[store.id] };
+        if (!own.people) return ['Sin contador', '—', '—', '—'].map((text) => el('td', 'sc-d sc-visitors none', text));
+        const entered = el('td', 'sc-d sc-visitors', `${count(own.groups)} grupos`);
+        entered.append(el('small', '', `${count(own.people)} personas`));
+        const bought = el('td', 'sc-d sc-visitors', count(own.invoices));
+        bought.title = 'Cada factura se cuenta como un grupo que compró';
+        const rate = el('td', 'sc-d sc-visitors rate', conversion(own.invoices, own.groups));
+        rate.title = `${count(own.invoices)} de ${count(own.groups)} grupos compraron`;
+        return [entered, bought, el('td', 'sc-d sc-visitors', count(Math.max(0, own.groups - own.invoices))), rate];
     }
 
     // Tabla de colores: desde y hasta qué porcentaje va cada color en cada corte
@@ -268,6 +309,16 @@
         const perTicketHead = el('th', '', 'Productos');
         perTicketHead.append(el('small', '', 'por ticket'));
         head.append(el('th', '', 'Presupuesto'), gap, ...['% del día', 'Facturas', 'Ticket'].map((text) => el('th', '', text)), perTicketHead);
+        const withVisitors = visitors !== null && visitors.date === data.date;
+        $('kVisitorsCard').hidden = !withVisitors;
+        root.classList.toggle('sc-with-visitors', withVisitors);
+        if (withVisitors) {
+            const heads = [['Entraron', 'grupos'], ['Compraron', 'facturas'], ['No compraron', 'grupos'], ['Conversión', 'compraron ÷ entraron']].map(([text, note]) => { const th = el('th', '', text); th.append(el('small', '', note)); return th; });
+            [...head.children].find((th) => th.textContent === 'Facturas').after(...heads);
+            const all = visitorsTotal(data.stores);
+            $('kConversion').textContent = conversion(all.invoices, all.groups);
+            $('kVisitors').textContent = `De ${count(all.groups)} grupos que entraron (${count(all.people)} personas), compraron ${count(all.invoices)}`;
+        }
         $('scHead').replaceChildren(head);
         ranges(data.color_ranges, cuts.find((cut) => cut.state === 'en curso'));
         $('scRows').replaceChildren(...sorted(data.stores).map((store, i) => row(store, cuts, i + 1, data, running)));
@@ -536,7 +587,7 @@
             if (id !== current) return;
             if (!response.ok) throw new Error(response.status === 403 ? 'El enlace venció. Pide uno nuevo.' : (data.errors ? Object.values(data.errors)[0][0] : data.message));
             nextIn = data.next_in;
-            if (isDay) render(data); else if (view === 'cuts') renderCuts(data); else renderMonth(data);
+            if (isDay) { render(data); loadVisitors(data.date); } else if (view === 'cuts') renderCuts(data); else renderMonth(data);
             showView();
         } catch (e) {
             if (id !== current) return;

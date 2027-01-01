@@ -298,3 +298,18 @@
 .sc-top-table td.sc-pos.p1 { color: #a16207; } .sc-top-table td.sc-pos.p2 { color: #4b5563; } .sc-top-table td.sc-pos.p3 { color: #9a3412; }
 .sc-top-table tr.muted td { color: #9ca3af; }
 .sc-top-table th:first-child, .sc-top-table td:first-child { text-align: center; }
+
+/* Visitas de AlterVision */
+#kVisitorsCard[hidden] { display: none; }
+.sc-table td.sc-visitors { background: #eff6ff; }
+.sc-table td.sc-visitors.rate { font-weight: 700; }
+.sc-table td.sc-visitors.none { color: #6b7280; }
+@media (min-width: 1001px) { .sc-with-visitors .sc-kpis { grid-template-columns: 1.5fr 1fr 1fr 1fr 1fr; } }
+/* Con tres columnas más, letra y espacios más pequeños para que quepa todo en PC */
+@media (min-width: 1101px) {
+    .sc-with-visitors .sc-table { font-size: .76rem; }
+    .sc-with-visitors .sc-table td, .sc-with-visitors .sc-table td.cut, .sc-with-visitors .sc-table th { padding-left: .26rem; padding-right: .26rem; }
+    .sc-with-visitors .sc-table th { font-size: .68rem; }
+    .sc-with-visitors .sc-table td .sc-money, .sc-with-visitors .sc-table td .sc-diff, .sc-with-visitors .sc-cell strong { font-size: .76rem; }
+    .sc-with-visitors .sc-cell { gap: .3rem; }
+}

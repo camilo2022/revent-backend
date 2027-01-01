@@ -224,6 +224,21 @@ return [
             'SIIGO_ACCESS_SALES_COMPARISON',
             'tecnologia@revent.com.co,ingenieria@revent.com.co,leanmanagement@revent.com.co,operaciones@revent.com.co'
         )))),
+        // Ventas contra inventario: solo estos correos
+        'sales_inventory' => array_filter(array_map('trim', explode(',', env(
+            'SIIGO_ACCESS_SALES_INVENTORY',
+            'tecnologia@revent.com.co,ingenieria@revent.com.co,leanmanagement@revent.com.co,operaciones@revent.com.co'
+        )))),
+        // Conversión por hora: solo estos correos
+        'conversion' => array_filter(array_map('trim', explode(',', env(
+            'SIIGO_ACCESS_CONVERSION',
+            'tecnologia@revent.com.co,ingenieria@revent.com.co,leanmanagement@revent.com.co,operaciones@revent.com.co'
+        )))),
+        // Traslados por recepcionar: los mismos correos de compras por recepcionar, salvo que se indiquen otros
+        'pending_transfers' => array_filter(array_map('trim', explode(',', env(
+            'SIIGO_ACCESS_PENDING_TRANSFERS',
+            'tecnologia@revent.com.co,operaciones@revent.com.co,recepciondeoc@revent.com.co'
+        )))),
         'link_ttl_hours' => 24,
     ],
 
@@ -337,6 +352,34 @@ return [
         // Para las 12 PM (meta 15%) equivale a 15%, 13,5%, 12,75% y 11,25%. El día completo usa 74% en el último.
         'levels' => [100, 90, 85, 75],
         'levels_day' => [100, 90, 85, 74],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Ventas contra inventario
+    |--------------------------------------------------------------------------
+    | periods    : días de venta con los que se calcula cuánto se debería tener (el primero es el de por defecto)
+    | refresh_minutes : minutos que se usan el inventario (de todas las tiendas) y las ventas guardadas antes de volver a Siigo
+    */
+    'sales_inventory' => [
+        'periods' => [30, 15, 7],
+        'refresh_minutes' => 15,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Traslados por recepcionar
+    |--------------------------------------------------------------------------
+    | months          : meses de notas de traslado que se revisan
+    | refresh_minutes : al abrir el tablero se vuelve a consultar Siigo si lo guardado tiene más de estos minutos
+    | late_days       : días en tránsito desde los que una nota se marca en naranja y en rojo
+    | pool            : consultas a Siigo al mismo tiempo
+    */
+    'pending_transfers' => [
+        'months' => 3,
+        'refresh_minutes' => 15,
+        'late_days' => [4, 9],
+        'pool' => 6,
     ],
 
     /*

@@ -38,3 +38,6 @@ Schedule::command('siigo:sync-accounts-payable')->dailyAt('04:00');
 
 // Traslados directos de ayer por bodega de tienda: un correo por bodega que los haya hecho.
 Schedule::command('siigo:direct-transfer-alert')->dailyAt('06:00');
+
+// Traslados por recepcionar: se mantiene al día para que el tablero abra al instante.
+Schedule::command('siigo:sync-pending-transfers')->everyThirtyMinutes()->between('07:00', '22:00')->withoutOverlapping();

@@ -9,6 +9,8 @@ use App\Http\Requests\Integration\SalesCompliance\CutsRequest;
 use App\Http\Requests\Integration\SalesCompliance\DataRequest;
 use App\Http\Requests\Integration\SalesCompliance\SendAccessLinkRequest;
 use App\Mail\SalesComplianceAccessLinkMail;
+use App\Services\AlterVision\AlterVisionAccessException;
+use App\Services\ConversionService;
 use App\Services\SalesBudget\SalesAccumulatedService;
 use App\Services\SalesBudget\SalesComplianceService;
 use App\Services\SalesBudget\SalesCutsService;
@@ -54,6 +56,8 @@ class SalesComplianceSiigoController extends Controller
             'dataUrl' => URL::temporarySignedRoute('siigo.sales_compliance_data', $expires),
             'accumulatedUrl' => URL::temporarySignedRoute('siigo.sales_compliance_accumulated', $expires),
             'cutsUrl' => URL::temporarySignedRoute('siigo.sales_compliance_cuts', $expires),
+            // Solo si hay usuario de AlterVision: sin él, el tablero queda igual que siempre
+            'visitorsUrl' => ConversionService::isConfigured() ? URL::temporarySignedRoute('siigo.sales_compliance_visitors', $expires) : '',
             // Meses con que se puede proyectar el acumulado: los sincronizados
             'baseMonths' => array_reverse(array_keys(collect(app(\App\Services\Siigo\SiigoSalesCacheService::class)->months())->sortKeys()->all())),
             'today' => now()->toDateString(),
@@ -74,6 +78,23 @@ class SalesComplianceSiigoController extends Controller
             report($e);
 
             return response()->json(['message' => 'No se pudieron consultar las ventas en Siigo. Inténtalo de nuevo en unos minutos.'], 503);
+        }
+    }
+
+    /** Personas y grupos que entraron a cada tienda en el día (AlterVision). Va aparte: si falla, el cumplimiento se ve igual. */
+    public function sales_compliance_visitors(DataRequest $request, ConversionService $conversion)
+    {
+        try {
+            return response()->json([
+                'date' => $request->validated('date'),
+                'stores' => (object) $conversion->entriesByStore($request->validated('date')),
+            ]);
+        } catch (AlterVisionAccessException $e) {
+            return response()->json(['message' => $e->getMessage()], 503);
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response()->json(['message' => 'No se pudieron consultar las visitas en AlterVision.'], 503);
         }
     }
 

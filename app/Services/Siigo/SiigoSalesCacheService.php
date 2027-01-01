@@ -25,6 +25,7 @@ class SiigoSalesCacheService
     private const MONTH_PREFIX = 'SIIGO:SALES:MONTH:';
     private const MONTHS_KEY = 'SIIGO:SALES:MONTHS';
     private const DAY_PREFIX = 'SIIGO:SALES:DAY:';
+    private const UNITS_PREFIX = 'SIIGO:SALES:PRODUCT-UNITS:';
 
     /** Los días sueltos deben durar hasta que se cierre su mes. */
     private const DAY_TTL_DAYS = 70;
@@ -245,6 +246,7 @@ class SiigoSalesCacheService
 
     private function fetchDay(string $date): array
     {
+        $startedAt = now()->toDateTimeString();
         $token = $this->client->token();
 
         // Siigo no incluye la fecha final: se pide hasta el día siguiente
@@ -256,6 +258,8 @@ class SiigoSalesCacheService
                 $documents[] = $this->summarize($document, $creditNote);
             }
         }
+
+        $this->storeUnits($date, $documents, $startedAt);
 
         return $this->movements($documents, $date);
     }
@@ -283,6 +287,7 @@ class SiigoSalesCacheService
             // Asesora que hizo la venta (usuario vendedor de Siigo): para el Top 10 de los cortes 360
             'seller' => (int) ($document['seller'] ?? 0),
             'score360' => $creditNote ? 0.0 : self::score360((int) round($products->sum(fn ($item) => (float) ($item['quantity'] ?? 0))), (float) $products->sum(fn ($item) => (float) ($item['total'] ?? 0))),
+            'products' => $this->products($products, $creditNote),
             'warehouses' => collect($document['items'] ?? [])->pluck('warehouse.id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all(),
         ];
     }
@@ -306,8 +311,87 @@ class SiigoSalesCacheService
                 continue;
             }
 
-            $this->storeDay($date, $this->movements(($byDate[$date] ?? collect())->all(), $date), $startedAt);
+            $dayDocuments = ($byDate[$date] ?? collect())->all();
+            $this->storeUnits($date, $dayDocuments, $startedAt);
+            $this->storeDay($date, $this->movements($dayDocuments, $date), $startedAt);
         }
+    }
+
+    /* ----------------------------------------------------------------- Unidades vendidas (tablero de ventas contra inventario) */
+
+    /**
+     * Unidades vendidas en un día, menos las devueltas, por bodega y producto (código|tipo|talla). Se guardan aparte y con
+     * la misma consulta que trae las ventas: no cuestan otra consulta a Siigo ni cambian los movimientos.
+     *
+     * @return array{updated_at:string,units:array<int,array<string,int>>}|null
+     */
+    public function storedUnits(string $date): ?array
+    {
+        return $this->store()->get(self::UNITS_PREFIX . $date);
+    }
+
+    /** @param array<int,array> $documents documentos pasados por summarize() */
+    public function storeUnits(string $date, array $documents, string $startedAt): array
+    {
+        $units = [];
+
+        foreach ($documents as $document) {
+            if ($document['date'] !== $date || $document['annulled']) {
+                continue;
+            }
+
+            foreach ($document['products'] as [$warehouse, $product, $quantity]) {
+                $units[$warehouse][$product] = ($units[$warehouse][$product] ?? 0) + $quantity;
+            }
+        }
+
+        $data = ['updated_at' => $startedAt, 'units' => $units];
+
+        // Un mes viejo que se sincroniza no necesita guardarlas: el tablero solo mira las últimas semanas
+        if ($date >= now()->subDays(self::DAY_TTL_DAYS)->toDateString()) {
+            $this->store()->put(self::UNITS_PREFIX . $date, $data, now()->addDays(self::DAY_TTL_DAYS));
+        }
+
+        return $data;
+    }
+
+    /**
+     * Tipo y talla según la descripción de Siigo (REFERENCIA-COLOR-PROVEEDOR-TIPO-TALLA).
+     * Null si no las trae: bolsas, muestras y productos inactivos.
+     *
+     * @return array{0:string,1:string}|null
+     */
+    public static function categoryAndSize(string $description): ?array
+    {
+        $parts = array_map(fn ($part) => mb_strtoupper(trim($part)), preg_split('/[-*]/', $description));
+        $count = count($parts);
+
+        return $count >= 4 && $parts[$count - 2] !== '' && $parts[$count - 1] !== '' ? [$parts[$count - 2], $parts[$count - 1]] : null;
+    }
+
+    /** Producto como se guarda en las unidades: código|tipo|talla. Null si la descripción no trae tipo y talla. */
+    public static function productKey(string $code, string $description): ?string
+    {
+        $type = self::categoryAndSize($description);
+
+        return $type ? mb_strtoupper(trim($code)) . '|' . implode('|', $type) : null;
+    }
+
+    /** @return array<int,array{0:int,1:string,2:int}> [bodega, producto, unidades (negativas si es devolución)] */
+    private function products(iterable $items, bool $creditNote): array
+    {
+        $products = [];
+
+        foreach ($items as $item) {
+            $product = self::productKey((string) ($item['code'] ?? ''), (string) ($item['description'] ?? ''));
+            $warehouse = (int) data_get($item, 'warehouse.id');
+
+            if ($product && $warehouse) {
+                $products[] = [$warehouse, $product, ($creditNote ? -1 : 1) * (int) round((float) ($item['quantity'] ?? 0))];
+            }
+        }
+
+        return $products;
     }
 
     private function storeDay(string $date, array $movements, string $startedAt): array

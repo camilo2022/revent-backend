@@ -1,6 +1,6 @@
 @extends('layouts.integration')
 
-@section('title', 'Traslados por recepcionar')
+@section('title', 'Recepción de traslados')
 
 @push('styles')
     @include('integration.transfer_approval.styles')
@@ -15,7 +15,7 @@
 
     <div class="excel-upload-card">
         <div class="excel-upload-title">
-            Traslados por recepcionar
+            Recepción de traslados
         </div>
 
         <div class="excel-upload-subtitle">

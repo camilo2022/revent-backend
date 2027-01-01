@@ -1,0 +1,77 @@
+/* Ventas contra inventario por tienda. Azul = lo que pide la venta; gris oscuro = lo que hay. */
+.vi-wrap { max-width: 1500px; margin: 0 auto; color: #111827; --sold: #0284c7; --stock: #6b7280; }
+.vi-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: .5rem 1rem; margin-bottom: 1rem; }
+.vi-head h1 { font-size: 1.45rem; font-weight: 700; margin: 0; letter-spacing: -.01em; }
+.vi-head p { margin: .2rem 0 0; font-size: .88rem; color: #6b7280; }
+.vi-status { font-size: .8rem; color: #6b7280; }
+
+.vi-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 1rem; margin-bottom: 1rem; padding: .9rem 1rem; background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; }
+.vi-field { display: flex; flex-direction: column; gap: .3rem; font-size: .76rem; font-weight: 600; color: #6b7280; }
+.vi-field select, .vi-field input[type=date] { height: 40px; min-width: 230px; padding: 0 .7rem; border: 1px solid #d1d5db; border-radius: 10px; background: #fff; font: inherit; font-size: .9rem; font-weight: 500; color: #111827; }
+.vi-units { display: flex; padding: 3px; border: 1px solid #d1d5db; border-radius: 10px; }
+.vi-units label { position: relative; cursor: pointer; }
+.vi-units input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.vi-units span { display: flex; align-items: center; height: 32px; padding: 0 .8rem; border-radius: 7px; font-size: .86rem; font-weight: 500; color: #374151; }
+.vi-units input:checked + span { background: #111827; color: #fff; font-weight: 600; }
+.vi-units input:focus-visible + span, .vi-table button:focus-visible { outline: 2px solid var(--sold); outline-offset: 2px; }
+
+.vi-message { font-size: .88rem; border-radius: 12px; padding: .8rem 1rem; margin-bottom: 1rem; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+.vi-message:empty { display: none; }
+.vi-message.error { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+.vi-message.warn { background: #fffbeb; border-color: #fde68a; color: #92400e; }
+
+#viBody.loading { opacity: .35; pointer-events: none; }
+.vi-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 16px; padding: 1.1rem 1.25rem; min-width: 0; }
+.vi-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.vi-label { font-size: .8rem; font-weight: 600; color: #6b7280; }
+.vi-value { font-size: 1.8rem; font-weight: 700; margin-top: .25rem; letter-spacing: -.02em; }
+.vi-foot { font-size: .8rem; color: #6b7280; margin-top: .25rem; }
+.vi-value.short { color: #b91c1c; } .vi-value.over { color: #92400e; }
+
+.vi-section { margin-bottom: 1rem; }
+.vi-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem 1rem; margin-bottom: .6rem; }
+.vi-section-head h2 { font-size: 1rem; font-weight: 700; margin: 0; }
+.vi-section-head p { font-size: .82rem; color: #6b7280; margin: 0; }
+.vi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); gap: 0 1rem; align-items: start; }
+
+.vi-scroll { overflow-x: auto; }
+.vi-table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.vi-table th { padding: .4rem .6rem; text-align: right; font-size: .76rem; font-weight: 600; color: #6b7280; white-space: nowrap; border-bottom: 1px solid #e5e7eb; }
+.vi-table td { padding: .5rem .6rem; text-align: right; white-space: nowrap; border-bottom: 1px solid #f0f1f3; }
+.vi-table .name { text-align: left; font-weight: 600; }
+.vi-table tbody tr:last-child td { border-bottom: 0; }
+.vi-pick tbody tr { cursor: pointer; }
+.vi-pick tbody tr:hover td { background: #f9fafb; }
+.vi-table tbody tr.selected td { background: #eff6ff; }
+.vi-table button { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; cursor: pointer; border-radius: 4px; }
+.vi-table td.main { font-weight: 700; }
+.vi-table td.short { color: #b91c1c; font-weight: 600; }
+.vi-table td.over { color: #92400e; font-weight: 600; }
+.vi-table td.even { color: #6b7280; font-weight: 400; }
+.k-sold { background: var(--sold); } .k-stock { background: var(--stock); }
+.vi-fill { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; }
+.vi-fill i { width: 110px; height: 7px; border-radius: 4px; background: #e5e7eb; overflow: hidden; }
+.vi-fill b { display: block; height: 100%; background: var(--stock); }
+.vi-fill span { min-width: 3rem; }
+.vi-legend { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: 0; font-size: .8rem; color: #374151; }
+.vi-legend span { display: flex; align-items: center; gap: .4rem; }
+.vi-legend i { width: 12px; height: 8px; border-radius: 2px; }
+
+.vi-curve th, .vi-curve td { padding-left: .4rem; padding-right: .4rem; text-align: center; }
+.vi-curve .name { position: sticky; left: 0; z-index: 1; min-width: 118px; background: #fff; }
+.vi-curve thead th { font-size: .9rem; color: #111827; }
+.vi-curve tr > :last-child { border-left: 1px solid #e5e7eb; font-weight: 700; }
+.vi-curve .bars td { padding-bottom: 0; border-bottom: 1px solid #9ca3af; border-left: 0; }
+.vi-plot { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 190px; min-width: 52px; }
+.vi-plot i { width: min(40%, 24px); min-height: 1px; border-radius: 4px 4px 0 0; }
+.vi-plot .sold { background: var(--sold); } .vi-plot .stock { background: var(--stock); }
+.vi-note { font-size: .82rem; color: #6b7280; max-width: 90ch; }
+
+@media (max-width: 720px) {
+    .vi-kpis { grid-template-columns: 1fr 1fr; gap: .6rem; } .vi-card { padding: .9rem; }
+    .vi-value { font-size: 1.45rem; }
+    .vi-field, .vi-field select { width: 100%; }
+    .vi-units label { flex: 1; } .vi-units span { justify-content: center; }
+    .vi-table { font-size: .82rem; }
+    .vi-plot { height: 140px; } .vi-curve .name { min-width: 92px; }
+}
